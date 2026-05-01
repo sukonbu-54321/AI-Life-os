@@ -1,77 +1,60 @@
-１【目的とMVP定義】（なぜ作るか、何を削るか）
+🚀 AI Life-OS 仕様書（決定版）
+1. プロジェクト概要
+目的: 意志力に頼らず、サイドFIRE（2028年）に向けた最速の行動を自動提案する「統合ダッシュボード」。
 
-目的: このシステムで自分のどんな課題を解決するか？
+戦略: 分散した入力を一元化し、単一の信頼源（Single Source of Truth）を構築。既存アプリはリンクで繋ぐ（MVP）。
 
-MVP機能: ログイン、タスク、習慣、振り返り（これ以外は一切作らないと宣言する）。
-AI life-osを作成する理由は意志力に頼らず、自分では管理しきれない範囲をアプリで管理し、最短でサイドFIREをかなえる行動を提案し、すぐ行動へ移せる形にするため。統合することにより単体ではそれぞれに情報を打ち込み、目的への設定を個別に行う手間を統合性を持つことにより一つに情報を打ち込むことでカットし一意を持たせ、不一致が起きず、本来へのサポートが加速する。MVP作成した既存のアプリをダッシュボードとなるAI life-osにリンクを乗せる。
-
-２【アーキテクチャ全体像】（どう動かすか）
-
+2. アーキテクチャ
 フロントエンド: Next.js / TypeScript / Tailwind CSS
 
 バックエンド: Python (FastAPI)
 
-※WebベースのダッシュボードとAPI連携に完全特化する。
+思想: データの完全性を担保するWebAPI特化型構成。
 
-３【データ構造（データベース設計）】（データの完全性）
+3. UIレイアウト（3段構成）
+視線を「意識 → 現在地 → 行動」へ誘導する。
 
-タスクや習慣などのエンティティ（表）に、どんな情報（カラム）が必要か？
-visionはできるならば文字で保存し、できれば別項目歳（短期、中期、長期）、（どの程度に叶えたいのか）という選択を持たせ保存したい。health基本的には選択式だがもし悩んだ際はそのほかで記入し保存できる形に。
-// フロントエンド (TypeScript) の型定義イメージ
-type Vision = {
-  id: string;
-  content: string;        // 目標の内容（文字）
-  term: 'short' | 'medium' | 'long'; // 期間（短期・中期・長期）
-  desireLevel: number;    // 叶えたい度合い（例：1〜5の数値）
-  createdAt: Date;        // 作成日時
-};
+上段 (Vision): 短・中・長期目標の表示。
 
-type Health = {
-  id: string;
-  // 基本は選択式（excellent:絶好調, good:普通, bad:不調, other:その他）
-  condition: 'excellent' | 'good' | 'bad' | 'other'; 
-  // 「その他」を選んだ時や、悩んだ時だけ記入する自由欄（必須ではない = オプショナル）
-  note?: string; 
-  recordedAt: Date;       // 記録日時
-};
+中段 (Health & Action): 健康状態入力（😊😐😨）＋AIの行動提案。
 
-４【APIインターフェース設計】（機能分割と標準化）
+下段 (App Launcher): 既存アプリ（ルーティン、家計簿等）へのアイコンリンク。
 
-フロントとバックがどうデータをやり取りするか（URLと送受信するデータの形）。
-FastAPIで実装するエンドポイントは、まずはこの2つで「データの完全性」の基礎を築きます。
+4. APIエンドポイント（最小契約）
+GET /api/v1/status : 目標と今日のAI提案を取得。将来のデータハブ。
 
-GET /api/v1/status
+POST /api/v1/health : 健康状態の記録。AI提案精度の向上に直結。
 
-用途: 画面を開いた際に「Visionの内容」と「今日の最終Action」を取得する。
+5. データ構造とバリデーション（鉄の掟）
+不正データはAPI到達時に弾く。
 
-資産性: 将来的に各アプリを統合した際、このAPIが「全データの集約地点（アグリゲーター）」に進化します。
+🔴 Health（健康状態）
+TypeScript
+type Health = { id: string, condition: 'excellent' | 'good' | 'bad' | 'other', note?: string, recordedAt: Date };
+制約: アイコン3種＋自由記述（note）のうち、必ず1つのみ入力。それ以外は保存せずエラー。
 
-POST /api/v1/health
+🔵 Vision（目標設定）
+TypeScript
+type Vision = { id: string, content: string, term: 'short' | 'medium' | 'long', desireLevel: number, createdAt: Date };
+制約: content, term, desireLevel 全項目入力必須。
 
-用途: 健康状態を選択した際に、その数値と（あれば）メモをDBに保存する。
+制約: desireLevel は 5未満（1〜4）のみ。5以上は即時リジェクト。
 
-資産性: 「体調と行動の相関データ」という、AI提案の精度を上げるための独自資産を蓄積し始めます。
+6. ディレクトリ構成（定位置ルール）
+【Backend (FastAPI)】
 
-５【状態管理とUI設計】（どう整理するか）
+main.py : 起動スイッチ
 
-画面のどこに何を配置し、データをどう管理するか？
-1. UIレイアウト（最小構成）
-視線の動きを「目標（意識）→ 状態（現在地）→ 行動（出力）」の流れに最適化します。
+/routers : URL受付 (health.py, vision.py)
 
-上段：Visionステータス（意識の統一）
+/schemas : 型定義とバリデーション関所 (health.py, vision.py)
 
-短期・中期・長期の目標をカード形式、あるいはスライダーで表示。
+/services : 知能・計算ロジック (health_service.py)
 
-常に「なぜ今これをやっているか」を脳に刻み込みます。
+【Frontend (Next.js)】
 
-中段：Health & Action（意思決定の自動化）
+/app : 画面 (page.tsx)
 
-現在: 3つの健康状態ボタン（😊😐😨）と、それに応じたAIの助言テキストを表示。
+/components : UI部品
 
-将来（拡張案）: 左右のスワイプで、各統合アプリ（資産、習慣など）の詳細サマリー画面へ切り替え。
-
-下段：App Launcher（既存リソースの活用）
-
-現在: 既存アプリ（ルーティンカレンダー、ThinkTank等）へのアイコンリンクを配置。
-
-将来（拡張案）: このエリアを上段と中段の間に昇格させ、操作性を向上。
+/services : API通信 (health_post.ts, vision_post.ts, recommendation_get.ts)
