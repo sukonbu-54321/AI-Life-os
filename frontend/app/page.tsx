@@ -1,5 +1,6 @@
 // frontend/app/page.tsx
 import HealthInputComponent from '../components/HealthInput';
+import VisionInputComponent from '../components/VisionInput';
 
 export default function Home() {
   return (
@@ -9,11 +10,9 @@ export default function Home() {
       </h1>
       
       <div className="flex flex-col items-center gap-8">
-        
+
         {/* 上段：Vision（意識の統一） ※今は場所だけ確保 */}
-        <div className="w-full max-w-md p-4 border-2 border-dashed border-gray-300 rounded-lg text-center text-gray-500">
-          <p>ここにVision（目標）が入ります</p>
-        </div>
+        <VisionInputComponent />
 
         {/* 中段：Health & Action（意思決定の自動化） */}
         <HealthInputComponent />
