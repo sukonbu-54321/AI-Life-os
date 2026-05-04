@@ -1,0 +1,42 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# --- セキュリティ（絶対に漏らしてはいけない） ---
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+*.pem
+*.key
+
+# --- Python / Backend（再生成可能な巨大ファイル） ---
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+build/
+dist/
+.env
+*.egg-info/
+
+# --- Next.js / Frontend（ビルド成果物と依存関係） ---
+node_modules/
+.next/
+out/
+build/
+.DS_Store
+*.log
+agents.md
+claude.md
+eslint.config.mjs
+next-env.d.ts
+next.config.ts
+readme.md
+
+# --- エディタ・OS設定（個人の好みに依存するもの） ---
+.vscode/
+.idea/
+.swp
+Thumbs.db
