@@ -1,0 +1,51 @@
+export interface HealthData {
+  id?: number;
+  excellent: boolean;
+  good: boolean;
+  bad: boolean;
+  note?: string | null;
+  recorded_at: string;
+}
+
+export interface VisionData {
+  id?: number;
+  content: string;
+  term: string;
+  desire_level?: number;
+  desireLevel?: number;
+  recorded_at: string;
+}
+
+export interface SummaryData {
+  latest_health: HealthData | null;
+  latest_vision: VisionData | null;
+  progress: number;
+  the_one_thing: string;
+}
+
+export interface SummaryResponse {
+  success: boolean;
+  data: SummaryData;
+  error?: string | null;
+}
+
+export async function fetchSummary(): Promise<SummaryResponse> {
+  try {
+    const response = await fetch('http://127.0.0.1:8000/api/v1/summary');
+    if (!response.ok) throw new Error(`Summary取得失敗`);
+    return await response.json();
+  } catch (error) {
+    console.warn("バックエンドとの通信に失敗しました。サーバーが起動しているか確認してください。", error);
+    // エラーをthrowせずに、デフォルト値を返すことでフロントエンドのクラッシュ（エラー画面）を防ぐ
+    return {
+      success: false,
+      data: {
+        latest_health: null,
+        latest_vision: null,
+        progress: 0,
+        the_one_thing: "サーバー未起動"
+      },
+      error: String(error)
+    };
+  }
+}
