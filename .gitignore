@@ -8,6 +8,8 @@
 .env.production.local
 *.pem
 *.key
+*.db
+
 
 # --- Python / Backend（再生成可能な巨大ファイル） ---
 __pycache__/

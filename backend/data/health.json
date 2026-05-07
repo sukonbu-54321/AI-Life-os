@@ -26,5 +26,26 @@
         "bad": false,
         "note": "最悪",
         "recorded_at": "2026-05-04T22:34:03.260017"
+    },
+    {
+        "excellent": true,
+        "good": false,
+        "bad": false,
+        "note": null,
+        "recorded_at": "2026-05-04T22:57:54.644362"
+    },
+    {
+        "excellent": false,
+        "good": false,
+        "bad": true,
+        "note": null,
+        "recorded_at": "2026-05-04T22:59:38.638273"
+    },
+    {
+        "excellent": false,
+        "good": true,
+        "bad": false,
+        "note": null,
+        "recorded_at": "2026-05-04T22:59:49.142308"
     }
 ]

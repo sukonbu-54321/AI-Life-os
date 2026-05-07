@@ -1,20 +1,21 @@
-# backend/routers/health.py
-from fastapi import APIRouter
-from schemas.health import HealthCreate
-from services.storage_service import save_to_json 
+from fastapi import APIRouter, Depends
+from sqlmodel import Session
+from database import get_session
+from models import Health
 from services.health_service import generate_action_recommendation
-from datetime import datetime
 
 router = APIRouter()
 
 @router.post("/health")
-async def record_health(health_data: HealthCreate):
-    # 保存用のデータを作成（現在時刻を追加）
-    record = health_data.model_dump()
-    record["recorded_at"] = datetime.now().isoformat()
-
-    # 1. データを保存する
-    save_to_json("health.json", record)
+async def record_health(
+    health_data: Health, # schemas ではなく models の Health を使う
+    session: Session = Depends(get_session) # DBセッションを注入
+):
+    # 1. DBにレコードを追加
+    # health_data はすでに SQLModel クラスなので、そのまま add できる
+    session.add(health_data)
+    session.commit() # 確定
+    session.refresh(health_data)  # IDなどを最新状態に更新
 
     # 2. 脳みそを回して提案を生成する
     recommendation = generate_action_recommendation(health_data)
@@ -23,7 +24,7 @@ async def record_health(health_data: HealthCreate):
     return {
         "success": True,
         "data": {
-            "record": record,
+            "record": health_data,
             "recommendation": recommendation
         },
         "error": None

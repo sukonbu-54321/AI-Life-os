@@ -1,10 +1,9 @@
-// frontend/components/HealthInput.tsx
 'use client'; // Next.jsでボタンクリックなどの「動き」をつけるための魔法の言葉
 
 import { useState } from 'react';
 import { postHealthData, HealthInput } from '../services/health_post';
 
-export default function HealthInputComponent() {
+export default function HealthInputComponent({ onResult }: { onResult: (msg: string) => void }) {
   // 鉄の掟：選ばれているのは「1つだけ」を保証するステート
   const [activeStatus, setActiveStatus] = useState<'excellent' | 'good' | 'bad' | 'note' | null>(null);
   const [noteText, setNoteText] = useState('');
@@ -27,11 +26,11 @@ export default function HealthInputComponent() {
     try {
       // クエスト6で作った通信係を呼び出す！
       const result = await postHealthData(payload);
-      alert('送信成功！: ' + JSON.stringify(result.data));
+      onResult(result.data.recommendation);
     } catch (error) {
       //　受け取った error 変数をコンソール出力で「使用」する
-      console.error("HealthInputコンポーネントでの送信エラー:", error);
-      alert('エラーが発生しました。バックエンドが起動しているか確認してください。');
+      console.error("送信エラー:", error);
+      alert('エラーが発生しました。');
     }
   };
 
