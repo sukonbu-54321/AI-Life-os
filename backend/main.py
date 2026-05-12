@@ -1,6 +1,6 @@
 # backend/main.py
 from fastapi import FastAPI
-from routers import health, vision, summary
+from routers import health, vision, summary,self_investment,insight
 from database import create_db_and_tables
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
@@ -37,6 +37,8 @@ app.add_middleware(
 app.include_router(health.router, prefix="/api/v1")
 app.include_router(vision.router, prefix="/api/v1")
 app.include_router(summary.router, prefix="/api/v1")
+app.include_router(self_investment.router, prefix="/api/v1")
+app.include_router(insight.router, prefix="/api/v1")
 
 @app.get("/")
 async def root():

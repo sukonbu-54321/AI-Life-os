@@ -17,9 +17,24 @@ export interface VisionData {
 }
 
 export interface SummaryData {
-  latest_health: HealthData | null;
-  latest_vision: VisionData | null;
+  latest_health: {
+    excellent: boolean;
+    good: boolean;
+    bad: boolean;
+    note: string | null;
+  } | null;
+  latest_vision: {
+    content: string;
+    term: string;
+    desire_level: number;
+  } | null;
+  latest_insight: { // ★第3の軸：思考・習慣を追加
+    content: string;
+    action_change: string;
+    recorded_at: string;
+  } | null;
   progress: number;
+  remaining_days: number; // ★ ここを追加！
   the_one_thing: string;
 }
 
@@ -42,7 +57,9 @@ export async function fetchSummary(): Promise<SummaryResponse> {
       data: {
         latest_health: null,
         latest_vision: null,
+        latest_insight: null,
         progress: 0,
+        remaining_days: 0,
         the_one_thing: "サーバー未起動"
       },
       error: String(error)

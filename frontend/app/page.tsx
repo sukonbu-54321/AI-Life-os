@@ -7,6 +7,8 @@ import CoreHUD from '../components/CoreHUD';
 import CoreSlider from '../components/CoreSlider';
 import AppLauncher from '../components/AppLauncher';
 import { fetchSummary, SummaryData } from '../services/summary_get';
+import SelfUpdateInput from '@/components/SelfUpdateInput';
+import InsightInput from '@/components/InsightInput';
 
 export default function Home() {
   const [summary, setSummary] = useState<SummaryData | null>(null);
@@ -20,7 +22,8 @@ export default function Home() {
   };
 
   // 初期値として関数を渡すことで、一回目の描画から正しい色が適用される
-  const [timeColor] = useState(getInitialBgClass());
+  // ハイドレーション時の警告は suppressHydrationWarning で抑制する
+  const [timeColor] = useState(getInitialBgClass);
 
   // 1. 最新データを取得する関数
   const refreshDashboard = async () => {
@@ -55,7 +58,7 @@ export default function Home() {
   }, []);
 
   return (
-    <div className={`min-h-screen transition-colors duration-1000 p-8 font-sans ${timeColor} text-white`}>
+    <div suppressHydrationWarning className={`min-h-screen transition-colors duration-1000 p-8 font-sans ${timeColor} text-white`}>
       <h1 className="text-2xl font-black text-center mb-10 tracking-tighter opacity-50 uppercase">
         AI Life-OS // System-Active
       </h1>
@@ -74,7 +77,7 @@ export default function Home() {
         {/* 中央：スライダー（将来的に統合アプリの重要情報を集約） */}
         <div className="w-full max-w-md">
             <h3 className="text-center text-xs font-bold opacity-50 mb-2 italic">Integrated Information Stream</h3>
-            <CoreSlider latestHealth={summary?.latest_health} />
+            <CoreSlider summaryData={summary} />
         </div>
 
         {/* 入力系コンポーネント */}
@@ -82,6 +85,9 @@ export default function Home() {
           <VisionInputComponent />
           {/* 送信が成功したら、ダッシュボード全体を再描画する */}
           <HealthInputComponent onResult={() => refreshDashboard()} />
+          <SelfUpdateInput onResult={() => refreshDashboard()} />
+          <InsightInput onResult={() => refreshDashboard()} />
+
         </div>
 
         {/* 下段：ランチャー */}
