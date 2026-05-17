@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { postHealthData, HealthInput } from '../services/health_post';
 
 export default function HealthInputComponent({ onResult }: { onResult: (msg: string) => void }) {
-  // 鉄の掟：選ばれているのは「1つだけ」を保証するステート
+  // 【完全性(Integrity)】ステートによる入力の排他制御。「いずれか1つのみ入力」という制約をUI層で保証。
   const [activeStatus, setActiveStatus] = useState<'excellent' | 'good' | 'bad' | 'note' | null>(null);
   const [noteText, setNoteText] = useState('');
 

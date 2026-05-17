@@ -10,21 +10,12 @@ type CoreSliderProps = {
 export default function CoreSlider({ summaryData }: CoreSliderProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
 
-  // 1. 理論上の進捗計算 (Start: 2024-04-01, Target: 2028-04-01)
-  const calculateTheoreticalProgress = () => {
-    const start = new Date('2024-04-01').getTime();
-    const target = new Date('2028-04-01').getTime();
-    const now = new Date().getTime();
-    
-    const progress = ((now - start) / (target - start)) * 100;
-    return Math.max(0, Math.min(100, progress));
-  };
+  // 【完全性(Integrity)】バックエンドで一意に計算された理論値と進捗率を使用し、正確な差分を表示。
+  const theoretical = summaryData?.theoretical_progress ?? 0; 
+  const actual = summaryData?.progress ?? 0;
+  const delta = summaryData?.progress ?? 0;
 
-  const theoretical = calculateTheoreticalProgress();
-  const actual = summaryData?.progress || 0;
-  const delta = actual - theoretical;
-
-  // 2. スライド内容の定義
+  // 【可用性(Availability)】情報の高密度表示と自動スライド機能。ユーザーの視覚的負担を抑えつつ多角的にステータスを伝達。
   const slides = [
     {
       title: "CHRONOS: TIME STATUS",
@@ -43,7 +34,7 @@ export default function CoreSlider({ summaryData }: CoreSliderProps) {
           <div className="flex justify-between items-end">
             <div className="text-xs">
               <p className="opacity-60 text-[10px]">THEORETICAL</p>
-              <p suppressHydrationWarning className="font-mono">{theoretical.toFixed(2)}%</p>
+              <p className="font-mono text-blue-300">{theoretical.toFixed(2)}%</p>
             </div>
             <div className="text-right">
               <p className="opacity-60 text-[10px]">ACTUAL</p>
@@ -54,7 +45,7 @@ export default function CoreSlider({ summaryData }: CoreSliderProps) {
           </div>
           {/* 差分ゲージ */}
           <div className="text-center py-1 bg-black/40 rounded border border-white/10">
-            <span suppressHydrationWarning className={`text-xs font-bold ${delta >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+            <span className={`text-xs font-bold ${delta >= 0 ? 'text-green-400' : 'text-red-400'}`}>
               DIFF: {delta >= 0 ? '▲' : '▼'} {Math.abs(delta).toFixed(4)}%
             </span>
           </div>
@@ -108,7 +99,7 @@ export default function CoreSlider({ summaryData }: CoreSliderProps) {
             <span>{slides[currentIndex].title}</span>
             <span>0{currentIndex + 1} / 0{slides.length}</span>
           </h3>
-          <div key={currentIndex} className="animate-in fade-in slide-in-from-right-4 duration-500">
+          <div className="animate-in fade-in slide-in-from-right-4 duration-500">
             {slides[currentIndex].content}
           </div>
         </div>

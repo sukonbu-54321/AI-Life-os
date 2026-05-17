@@ -1,5 +1,7 @@
 'use client';
 
+// 【拡張性(Scalability)】既存システムへのハブ（ポータル）として機能。
+// 将来的な新機能も外部ツール連携から始められる柔軟性を確保。
 export default function AppLauncher() {
   // 既存の個人開発アプリや、よく使うツールのリンク集
   const apps = [

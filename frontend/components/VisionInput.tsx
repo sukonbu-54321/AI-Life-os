@@ -9,7 +9,7 @@ export default function VisionInputComponent() {
   const [desireLevel, setDesireLevel] = useState<number | ''>('');
 
   const handleSubmit = async () => {
-    // 鉄の掟：全項目が入力・選択されていないとエラーを出す
+    // 【完全性(Integrity)】バリデーションチェック。不完全なデータを送らせないバリケードをUI層に構築。
     if (!content || !term || desireLevel === '') {
       alert('目標、期間、達成度のすべてを入力してください！');
       return;

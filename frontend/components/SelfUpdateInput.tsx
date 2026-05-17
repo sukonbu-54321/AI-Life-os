@@ -1,31 +1,34 @@
 'use client';
 import { useState } from 'react';
+import { postSelfUpdateData, type SelfUpdateInput as SelfUpdateInputData } from "../services/SelfUpdate_post";
 
-export default function SelfUpdateInput({ onResult }: { onResult: () => void }) {
+export default function SelfUpdateInput({ onResult }: { onResult?: () => void }) {
   const [activity, setActivity] = useState('');
   const [duration, setDuration] = useState(30);
 
   const handleSubmit = async () => {
-    if (!activity) return;
+    
+    if (!activity || duration <= 0) {
+      alert('活動名を入力し、活動時間は1分以上にしてください！');
+      return;
+    }
+    
+    const payload: SelfUpdateInputData = {
+      activity_name: activity,
+      duration_minutes: duration,
+      category: "skill",
+    };
 
     try {
-      const response = await fetch('http://127.0.0.1:8000/api/v1/self-investment', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          activity_name: activity,
-          duration_minutes: duration,
-          category: 'skill', // 将来的に選択可能にする
-          impact_score: (duration / 60) * 0.001, // 1時間で0.001%ブースト（仮）
-        }),
-      });
-
-      if (response.ok) {
-        setActivity('');
-        onResult(); // ダッシュボード全体を再読込
+      const result = await postSelfUpdateData(payload);
+      alert('Self-update送信成功！: ' + JSON.stringify(result));
+      setActivity('');
+      if (onResult) {
+        onResult(); // ダッシュボードを最新状態に再読み込み
       }
     } catch (error) {
-      console.error('自己投資記録失敗', error);
+      console.error("SelfUpdateコンポーネントでの送信エラー:", error);
+      alert('エラーが発生しました。バックエンドが起動しているか確認してください。');
     }
   };
 
