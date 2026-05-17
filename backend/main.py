@@ -6,14 +6,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
 # アプリケーションの立ち上げ
+# 【可用性(Availability)】アプリ起動時に自動でDBテーブルを作成し、初期設定漏れを防ぐ設計
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # [起動時の処理]
     create_db_and_tables()
     yield
-    # [終了時の処理が必要な場合はここに書く]
 
-# 2. lifespanをアプリに登録
 app = FastAPI(
     title="AI Life-OS API",
     lifespan=lifespan
@@ -33,7 +31,8 @@ app.add_middleware(
     allow_headers=["*"],              # 全てのヘッダーを許可
 )
 
-# Router（窓口）をアプリに登録。URLの頭に必ず /api/v1 がつくように設定。追加時は()部分を変えるだけでOK。
+# 【拡張性(Scalability)】機能ごとにルーターを分割。将来の機能追加時もメインロジックを汚さず、疎結合を維持できる。
+# 【拡張性(Scalability)】APIのバージョニング(/v1)を導入。将来の仕様変更時も既存クライアントに影響を与えず並行稼働が可能。
 app.include_router(health.router, prefix="/api/v1")
 app.include_router(vision.router, prefix="/api/v1")
 app.include_router(summary.router, prefix="/api/v1")

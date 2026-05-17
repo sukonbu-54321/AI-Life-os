@@ -1,15 +1,14 @@
 from fastapi import APIRouter, Depends
+# pyrefly: ignore [missing-import]
 from sqlmodel import Session, select, func
 from database import get_session
 from models import Health, Vision, SelfInvestment, DailyInsight
 from datetime import datetime
 from services.ai_service import ask_strategy_ai
 
-START_DATE = datetime(2024, 4, 1)
-TARGET_DATE = datetime(2028, 4, 1)  # 目標達成日（例：2028年4月1日）
-
 router = APIRouter()
 
+# 【保守性(Maintainability)】複数のデータを統合して返却するBFF(Backend For Frontend)パターン。フロントとの通信回数を削減し効率化。
 @router.get("/summary")
 async def get_dashboard_summary(session: Session = Depends(get_session)):
     # 1. 最新の健康状態を取得
@@ -20,20 +19,27 @@ async def get_dashboard_summary(session: Session = Depends(get_session)):
     vision_statement = select(Vision).order_by(Vision.recorded_at.desc())
     latest_vision = session.exec(vision_statement).first()
 
-    # 3. 目標達成率を計算（例：2028年4月1日を100%とする計算）
-    # ※ロジックは後で詳細に詰められますが、まずは仮の計算
+    # --- 1. 時間の経過（ベース進捗）の計算 ---
+    START_DATE = datetime(2024, 4, 1)
+    TARGET_DATE = datetime(2028, 4, 1)
     now = datetime.now()
-    total_duration = (TARGET_DATE - START_DATE).total_seconds()
-    elapsed_duration = (now - START_DATE).total_seconds()
+    
+    total_sec = (TARGET_DATE - START_DATE).total_seconds()
+    elapsed_sec = (now - START_DATE).total_seconds()
+    
+    # 理論上の進捗率（生きているだけで進む時間）
+    theoretical_progress = max(0.0, min((elapsed_sec / total_sec) * 100, 100.0))
+    remaining_days = (TARGET_DATE - now).days
 
-    # 0.00% 〜 100.00% の範囲に収める
-    base_progress = (elapsed_duration / total_duration) * 100 
-    base_progress = max(0, min(base_progress, 100))
+    # --- 2. 自己超越（努力の集計） --- 
+    # 全自己投資の impact_score を合計（完全性の担保）
+    bonus_statement = select(func.sum(SelfInvestment.impact_score))
+    bonus_progress = session.exec(bonus_statement).one() or 0.0
 
-    statement = select(func.sum(SelfInvestment.impact_score))
-    bonus_progress = session.exec(statement).one() or 0.0
-
-    actual_progress = base_progress + bonus_progress
+    # 【完全性(Integrity)】「時間の経過」と「努力（インパクト）」を数値化して突き合わせ、客観的な進捗状況を担保。
+    actual_progress = theoretical_progress + bonus_progress
+    delta = actual_progress - theoretical_progress
+    
 
     # 最新の気づきを、記録時間の降順（新しい順）で1件取得
     insight_statement = select(DailyInsight).order_by(DailyInsight.recorded_at.desc())
@@ -52,9 +58,10 @@ async def get_dashboard_summary(session: Session = Depends(get_session)):
     - 直近の自己投資: {invest.activity_name if invest else "なし"}
     - 直近の気づき: {insight.content if insight else "なし"}
     """
+    past_learning = insight.content if insight else "特になし"
 
-    # 3. AIにアドバイスを求める
-    ai_mission = await ask_strategy_ai(context)
+    # AI に delta と過去の学びを渡して助言を生成
+    ai_mission = await ask_strategy_ai(context, delta, past_learning)
 
     return {
         "success": True,
@@ -64,8 +71,8 @@ async def get_dashboard_summary(session: Session = Depends(get_session)):
             "latest_vision": latest_vision,
             "latest_insight": latest_insight,
             "progress": round(actual_progress, 4),  # 小数点以下4桁まで表示
-            "base_progress": round(base_progress, 4),  # 小数点以下4桁まで表示
-            "bonus_progress": round(bonus_progress, 4),  # 小数点以下4桁まで表示
-            "remaining_days": (TARGET_DATE - now).days,
+            "theoretical_progress": round(theoretical_progress, 4),  # 小数点以下4桁まで表示
+            "remaining_days": remaining_days,
+            "delta": round(delta, 4),
         }
     }
