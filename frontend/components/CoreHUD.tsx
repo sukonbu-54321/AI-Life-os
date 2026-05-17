@@ -9,6 +9,8 @@ type CoreHUDProps = {
   timeColorClass: string;
 };
 
+// 【可用性(Availability)】情報の階層化（進捗、ミッション、禁止事項）。
+// 最も重要な「今やるべきこと」に即座にアクセスできる、行動の羅針盤としてのUI設計。
 export default function CoreHUD({ mission, progress, remainingDays, notToDoList, timeColorClass }: CoreHUDProps) {
   return (
     <div className={`w-full max-w-2xl p-6 rounded-2xl border-2 shadow-2xl transition-all duration-1000 ${timeColorClass} border-opacity-50`}>

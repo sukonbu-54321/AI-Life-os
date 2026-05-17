@@ -25,7 +25,7 @@ export default function Home() {
   // ハイドレーション時の警告は suppressHydrationWarning で抑制する
   const [timeColor] = useState(getInitialBgClass);
 
-  // 1. 最新データを取得する関数
+  // 【保守性(Maintainability)】データ取得ロジックを関数化し、各子コンポーネントの更新完了時に再利用。状態の同期を容易にする設計。
   const refreshDashboard = async () => {
     try {
       const result = await fetchSummary();
@@ -58,6 +58,7 @@ export default function Home() {
   }, []);
 
   return (
+    // 【可用性(Availability)】時間帯による動的な背景変更と、Next.jsのハイドレーション挙動を共存させる。
     <div suppressHydrationWarning className={`min-h-screen transition-colors duration-1000 p-8 font-sans ${timeColor} text-white`}>
       <h1 className="text-2xl font-black text-center mb-10 tracking-tighter opacity-50 uppercase">
         AI Life-OS // System-Active

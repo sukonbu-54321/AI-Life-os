@@ -1,25 +1,38 @@
 'use client';
 
 import { useState } from "react";
+import { postInsightData, type InsightInput as InsightInputData } from "../services/Insight_post";
 
-export default function InsightInput({ onResult }: { onResult: () => void }) {
+// 【保守性(Maintainability) / 拡張性(Scalability)】
+// 「気づき」と「改善アクション」をセットで管理。単なるログに留まらず成長を促進する設計。
+export default function InsightInput({ onResult }: { onResult?: () => void }) {
   const [content, setContent] = useState('');
   const [action, setAction] = useState('');
 
   const handleSubmit = async () => {
-    if (!content) return;
+    if (!content || !action) {
+      alert('気づきと改善アクションの両方を記入してください！');
+      return;
+    }
+    
+    const payload: InsightInputData = {
+      content: content,
+      action_change: action,
+    };
+    
     try {
-      const response = await fetch('http://127.0.0.1:8000/api/v1/insight', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content, action_change: action }),
-      });
-      if (response.ok) {
-        setContent(''); setAction('');
-        onResult();
+      const result = await postInsightData(payload);
+      alert('Insight送信成功！' + JSON.stringify(result));
+      setContent('');
+      setAction('');
+      if (onResult) {
+        onResult(); // ダッシュボードを最新状態に再読み込み
       }
-    } catch (e) { console.error(e); }
-  };
+    } catch (error) {
+      console.error("Insightコンポーネントでの送信エラー:", error);
+      alert('エラーが発生しました。バックエンドが起動しているか確認してください。');
+    }
+  }
 
   return (
     <div className="p-6 border-2 border-emerald-500 border-opacity-30 bg-black bg-opacity-20 rounded-2xl shadow-xl w-full max-w-md">
