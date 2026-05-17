@@ -1,31 +1,22 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
+# pyrefly: ignore [missing-import]
 from sqlmodel import Session
 from database import get_session
-from models import Health
+from models import Health, HealthCreate
 from services.health_service import generate_action_recommendation
 
 router = APIRouter()
 
 @router.post("/health")
-async def record_health(
-    health_data: Health, # schemas ではなく models の Health を使う
-    session: Session = Depends(get_session) # DBセッションを注入
-):
-    # 1. DBにレコードを追加
-    # health_data はすでに SQLModel クラスなので、そのまま add できる
-    session.add(health_data)
-    session.commit() # 確定
-    session.refresh(health_data)  # IDなどを最新状態に更新
+async def record_health(health_data: HealthCreate, session: Session = Depends(get_session)):
+    try:
+        db_health = Health.model_validate(health_data)
+        session.add(db_health)
+        # 【完全性(Integrity)】トランザクションを確定。database.py側の共通処理により、エラー時の不整合を徹底排除。
+        session.commit()
+        session.refresh(db_health)
 
-    # 2. 脳みそを回して提案を生成する
-    recommendation = generate_action_recommendation(health_data)
-
-    # 3. 画面に結果と一緒に提案を返す
-    return {
-        "success": True,
-        "data": {
-            "record": health_data,
-            "recommendation": recommendation
-        },
-        "error": None
-    }
+        return {"success": True, "data": db_health}
+    except Exception as e:
+        print(f"Health Save Error: {e}")
+        raise HTTPException(status_code=500, detail="健康記録の保存に失敗しました。")

@@ -1,9 +1,10 @@
-from schemas.health import HealthCreate
+from models import HealthCreate
 import random
 
 def generate_action_recommendation(health_data: HealthCreate) -> str:
   """
   健康状態を分析し、最適な行動を提案する（AI Life-OSの心臓部）
+  【保守性(Maintainability)】ビジネスロジックをサービス層に集約。UIやDB変更の影響を受けず、ロジック単体でのテストや改善が可能。
   """
   if health_data.excellent:
     actions = [

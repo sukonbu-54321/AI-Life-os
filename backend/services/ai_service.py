@@ -2,6 +2,7 @@
 import httpx
 import json
 import os
+# pyrefly: ignore [missing-import]
 from dotenv import load_dotenv
 
 load_dotenv()
@@ -10,7 +11,9 @@ load_dotenv()
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434/api/generate")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3")
 
-async def ask_strategy_ai(context_data: str) -> str:
+async def ask_strategy_ai(context_data: str, delta: float, past_learning: str) -> str:
+    status_msg = f"現在は理想より {delta:.4f}% リードしています。この調子で差を広げる提案をしてください。" if delta >= 0 \
+                else f"現在は理想より {abs(delta):.4f}% 遅れています。巻き返すための集中策を提案してください。"
     """
     ローカルで稼働するOllamaに対して、戦略アドバイスを生成させる。
     """
@@ -27,14 +30,19 @@ async def ask_strategy_ai(context_data: str) -> str:
 
         【現在のデータ】
         {context_data}
+        進捗差分(Delta): {delta:.6f}%
+        分析: {status_msg}
 
-        指示：2028年のサイドFIREに向けて、今日最もレバレッジが効く一歩を提示して。
+        【過去の自分からの知恵（前回の気づき）】
+        {past_learning}
+
+        指示：明るくプロフェッショナルな口調で、エンジニアを鼓舞するように答えて。
         """,
         "stream": False # 可用性：レスポンスを一括で受け取り、処理を単純化
     }
 
     try:
-        # 可用性：タイムアウトを30秒に設定（ローカルAIの推論時間を考慮）
+        # 【可用性(Availability)】外部AI通信にタイムアウトを設定し、AI側の遅延がシステム全体のフリーズを招かないよう制御。
         async with httpx.AsyncClient(timeout=30.0) as client:
             response = await client.post(OLLAMA_URL, json=payload)
             
@@ -46,6 +54,6 @@ async def ask_strategy_ai(context_data: str) -> str:
                 return "作戦参謀が深考中だ。今は目の前のコードを完遂させよう！"
 
     except Exception as e:
-        # 可用性：Ollamaが未起動などのエラー時も、システム全体を落とさない
+        # 【可用性(Availability)】AI未起動や通信エラー時も例外をキャッチし、代替メッセージを返すことでメイン機能を止めない。
         print(f"Local AI Connection Error: {e}")
         return "通信路を確保中。今は自分の直感を信じて一点集中だ！"
