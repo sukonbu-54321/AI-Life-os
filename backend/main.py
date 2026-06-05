@@ -1,6 +1,8 @@
 # backend/main.py
+from dotenv import  load_dotenv
+load_dotenv()
 from fastapi import FastAPI
-from routers import health, vision, summary,self_investment,insight
+from routers import health, vision, summary, self_investment, insight, kakeibo, thought
 from database import create_db_and_tables
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
@@ -25,7 +27,7 @@ origins = [
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],            # 許可するオリジン（Port 3000）
+    allow_origins=origins,            # 許可するオリジン（Port 3000）
     allow_credentials=True,
     allow_methods=["*"],              # 全てのメソッド（GET, POSTなど）を許可
     allow_headers=["*"],              # 全てのヘッダーを許可
@@ -38,7 +40,14 @@ app.include_router(vision.router, prefix="/api/v1")
 app.include_router(summary.router, prefix="/api/v1")
 app.include_router(self_investment.router, prefix="/api/v1")
 app.include_router(insight.router, prefix="/api/v1")
+app.include_router(kakeibo.router, prefix="/api/v1")
+app.include_router(thought.router, prefix="/api/v1")
+
 
 @app.get("/")
 async def root():
-    return {"message": "AI Life-OS Backend is running!"}
+    return {
+        "status": "online",
+        "system": "AI Life-OS Core",
+        "active_modules": ["Summary", "Calendar"]
+    }

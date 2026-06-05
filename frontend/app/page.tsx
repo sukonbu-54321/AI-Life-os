@@ -9,11 +9,12 @@ import AppLauncher from '../components/AppLauncher';
 import { fetchSummary, SummaryData } from '../services/summary_get';
 import SelfUpdateInput from '@/components/SelfUpdateInput';
 import InsightInput from '@/components/InsightInput';
+import KakeiboInput from '@/components/KakeiboInput';
+import AIChat from '@/components/AIChat';
 
 export default function Home() {
   const [summary, setSummary] = useState<SummaryData | null>(null);
 
-  // 描画が始まる前に、現在の時間から背景色を決定する関数
   const getInitialBgClass = () => {
     const hour = new Date().getHours();
     if (hour >= 8 && hour < 13) return 'bg-cyan-950 border-cyan-800';
@@ -21,11 +22,8 @@ export default function Home() {
     return 'bg-blue-950 border-blue-800';
   };
 
-  // 初期値として関数を渡すことで、一回目の描画から正しい色が適用される
-  // ハイドレーション時の警告は suppressHydrationWarning で抑制する
   const [timeColor] = useState(getInitialBgClass);
 
-  // 【保守性(Maintainability)】データ取得ロジックを関数化し、各子コンポーネントの更新完了時に再利用。状態の同期を容易にする設計。
   const refreshDashboard = async () => {
     try {
       const result = await fetchSummary();
@@ -37,7 +35,6 @@ export default function Home() {
     }
   };
 
-  // 2. 初回読み込み時にデータを取得
   useEffect(() => {
     let ignore = false;
     const fetchInitialData = async () => {
@@ -58,7 +55,6 @@ export default function Home() {
   }, []);
 
   return (
-    // 【可用性(Availability)】時間帯による動的な背景変更と、Next.jsのハイドレーション挙動を共存させる。
     <div suppressHydrationWarning className={`min-h-screen transition-colors duration-1000 p-8 font-sans ${timeColor} text-white`}>
       <h1 className="text-2xl font-black text-center mb-10 tracking-tighter opacity-50 uppercase">
         AI Life-OS // System-Active
@@ -68,30 +64,39 @@ export default function Home() {
         
         {/* 最上段：情報の核 */}
         <CoreHUD 
-          remainingDays={summary ? Math.ceil((new Date('2028-04-01').getTime() - new Date().getTime()) / (1000 * 60 * 60 * 24)) : 0}
+          remainingDays={summary?.remaining_days ?? 0}
           mission={summary?.the_one_thing || "目標を入力してください"} 
           progress={summary?.progress || 0} 
           notToDoList={["SNSのタイムラインを見る", "完璧なCSSデザインに時間をかける"]} 
           timeColorClass={timeColor.replace('bg-', 'bg-opacity-50 bg-')}
+          targetDate={summary?.latest_vision?.target_date}
         />
 
-        {/* 中央：スライダー（将来的に統合アプリの重要情報を集約） */}
-        <div className="w-full max-w-md">
+        {/* 中段：インフォメーションストリーム ＆ AI戦略参謀チャット */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 w-full max-w-4xl">
+          <div className="flex flex-col items-center">
             <h3 className="text-center text-xs font-bold opacity-50 mb-2 italic">Integrated Information Stream</h3>
             <CoreSlider summaryData={summary} />
+          </div>
+          <div className="flex flex-col items-center">
+            <h3 className="text-center text-xs font-bold opacity-50 mb-2 italic">Strategic AI Counselor</h3>
+            <AIChat />
+          </div>
         </div>
 
-        {/* 入力系コンポーネント */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 w-full max-w-4xl">
-          <VisionInputComponent />
-          {/* 送信が成功したら、ダッシュボード全体を再描画する */}
-          <HealthInputComponent onResult={() => refreshDashboard()} />
-          <SelfUpdateInput onResult={() => refreshDashboard()} />
-          <InsightInput onResult={() => refreshDashboard()} />
-
+        {/* 下段：インプットパネル */}
+        <div className="w-full max-w-4xl">
+          <h3 className="text-center text-xs font-bold opacity-50 mb-4 italic">Control Interface & Loggers</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <VisionInputComponent onResult={() => refreshDashboard()} />
+            <HealthInputComponent onResult={() => refreshDashboard()} />
+            <SelfUpdateInput onResult={() => refreshDashboard()} />
+            <InsightInput onResult={() => refreshDashboard()} />
+            <KakeiboInput onResult={() => refreshDashboard()} />
+          </div>
         </div>
 
-        {/* 下段：ランチャー */}
+        {/* 最下段：ランチャー */}
         <AppLauncher />
       </div>
     </div>

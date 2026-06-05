@@ -1,16 +1,49 @@
-# pyrefly: ignore [missing-import]
+import os
 from sqlmodel import create_engine, SQLModel, Session
 
-# 【保守性(Maintainability)】環境変数への移行が容易なように定数化
-sqlite_file_name = "database.db"
-sqlite_url = f"sqlite:///{sqlite_file_name}"
+# 【保守性(Maintainability) & 拡張性(Scalability)】
+# 環境変数 DATABASE_URL が設定されている場合はそれを使用し、
+# 設定されていない場合は従来の SQLite (sqlite:///database.db) に安全にフォールバックします。
+# 例: DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/mylifeos
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///database.db")
 
-# 【拡張性(Scalability)】将来的にPostgreSQL等へ移行する際も、接続設定の変更だけで済むようORM(SQLModel)で抽象化
-# 【可用性(Availability)】FastAPIの並行処理環境でもSQLiteを安全に共有し、リクエスト処理が詰まるのを防ぐ
-engine = create_engine(sqlite_url, connect_args={"check_same_thread": False})
+# 【可用性(Availability) & 拡張性】
+# PostgreSQLとSQLiteでは接続オプションが異なるため、URLの種類に応じて動的にエンジン設定を切り替えます。
+if DATABASE_URL.startswith("sqlite"):
+    # SQLite専用設定（並行処理のためのチェック回避）
+    connect_args = {"check_same_thread": False}
+    engine = create_engine(DATABASE_URL, connect_args=connect_args)
+else:
+    # PostgreSQL等本番RDB用の設定（コネクション切断対策のpre_pingを有効化）
+    engine = create_engine(DATABASE_URL, pool_pre_ping=True)
 
 def create_db_and_tables():
     SQLModel.metadata.create_all(engine)
+    migrate_database()
+
+def migrate_database():
+    from sqlalchemy import inspect, text
+    try:
+        inspector = inspect(engine)
+        if 'health' in inspector.get_table_names():
+            columns = [col['name'] for col in inspector.get_columns('health')]
+            with engine.connect() as conn:
+                modified = False
+                if 'sleep_score' not in columns:
+                    conn.execute(text("ALTER TABLE health ADD COLUMN sleep_score INTEGER"))
+                    modified = True
+                if 'sleep_note' not in columns:
+                    conn.execute(text("ALTER TABLE health ADD COLUMN sleep_note VARCHAR"))
+                    modified = True
+                if 'morning_activity' not in columns:
+                    conn.execute(text("ALTER TABLE health ADD COLUMN morning_activity VARCHAR"))
+                    modified = True
+                if modified:
+                    conn.commit()
+                    print("health テーブルのスキーマ移行が正常に完了しました。")
+    except Exception as e:
+        print(f"スキーマ移行警告: {e}")
+
 
 # 【保守性(Maintainability)】DB接続・切断のライフサイクルをジェネレータで一元管理し、コネクションの閉じ忘れを防ぐ
 def get_session():
