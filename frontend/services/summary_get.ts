@@ -13,6 +13,8 @@ export interface VisionData {
   term: string;
   desire_level?: number;
   desireLevel?: number;
+  start_date?: string;
+  target_date?: string;
   recorded_at: string;
 }
 
@@ -22,16 +24,29 @@ export interface SummaryData {
     good: boolean;
     bad: boolean;
     note: string | null;
+    sleep_score?: number | null;
+    sleep_note?: string | null;
+    morning_activity?: string | null;
   } | null;
   latest_vision: {
     content: string;
     term: string;
     desire_level: number;
+    start_date?: string;
+    target_date?: string;
+    startDate?: string;
+    targetDate?: string;
   } | null;
   latest_insight: { // ★第3の軸：思考・習慣を追加
     content: string;
     action_change: string;
     recorded_at: string;
+  } | null;
+  kakeibo_summary?: {
+    monthly_budget: number;
+    total_spent: number;
+    remaining_budget: number;
+    status: string;
   } | null;
   delta: number;
   theoretical_progress: number;
@@ -61,6 +76,7 @@ export async function fetchSummary(): Promise<SummaryResponse> {
         latest_health: null,
         latest_vision: null,
         latest_insight: null,
+        kakeibo_summary: null,
         theoretical_progress: 0,
         delta: 0,
         progress: 0,
@@ -70,4 +86,4 @@ export async function fetchSummary(): Promise<SummaryResponse> {
       error: String(error)
     };
   }
-}
+}

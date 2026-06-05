@@ -1,0 +1,140 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlmodel import Session, select
+from typing import List, Optional
+from database import get_session
+from datetime import datetime
+from models import CalendarEvent, CalendarEventCreate, Routine, RoutineCreate
+from dependencies import get_current_user_id
+
+router = APIRouter(prefix="/calendar", tags=["Calendar"])
+
+@router.post("/", response_model=CalendarEvent, status_code=status.HTTP_201_CREATED)
+async def create_event(event_data: CalendarEventCreate, session: Session = Depends(get_session), user_id: int = Depends(get_current_user_id)):
+    """イベントの新規登録"""
+    db_event = CalendarEvent.model_validate(event_data)
+    db_event.user_id = user_id
+    session.add(db_event)
+    try:
+        session.commit()
+        session.refresh(db_event)
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail="Database transaction failed")
+    return db_event
+
+@router.get("/", response_model=List[CalendarEvent])
+async def get_events(
+    start_date: Optional[str] = None, 
+    end_date: Optional[str] = None, 
+    session: Session = Depends(get_session),
+    user_id: int = Depends(get_current_user_id)
+):
+    """イベントの取得（期間指定可能に拡張）"""
+    statement = select(CalendarEvent).where(CalendarEvent.user_id == user_id)
+    if start_date:
+        statement = statement.where(CalendarEvent.start_time >= start_date)
+    if end_date:
+        statement = statement.where(CalendarEvent.end_time <= end_date)
+    statement = statement.order_by(CalendarEvent.start_time.asc())
+    try:
+        events = session.exec(statement).all()
+        return events
+    except Exception as e:
+        raise HTTPException(status_code=500, detail="Failed to fetch events")
+
+@router.patch("/{event_id}", response_model=CalendarEvent)
+async def toggle_event_status(event_id: int, session: Session = Depends(get_session)):
+    """イベントの完了フラグを反転"""
+    db_event = session.get(CalendarEvent, event_id)
+    if not db_event:
+        raise HTTPException(status_code=404, detail="Event not found")
+    
+    db_event.is_completed = not db_event.is_completed
+    session.add(db_event)
+    try:
+        session.commit()
+        session.refresh(db_event)
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail="Failed to update event status")
+    return db_event
+
+@router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_event(event_id: int, session: Session = Depends(get_session)):
+    """イベントの削除"""
+    db_event = session.get(CalendarEvent, event_id)
+    if not db_event:
+        raise HTTPException(status_code=404, detail="Event not found")
+    session.delete(db_event)
+    try:
+        session.commit()
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail="Failed to delete event")
+    return None
+
+@router.put("/{event_id}", response_model=CalendarEvent)
+async def update_event(event_id: int, event_data: CalendarEventCreate, session: Session = Depends(get_session)):
+    """イベントの更新"""
+    db_event = session.get(CalendarEvent, event_id)
+    if not db_event:
+        raise HTTPException(status_code=404, detail="Event not found")
+    
+    update_data = event_data.model_dump(exclude_unset=True)
+    for key, value in update_data.items():
+        setattr(db_event, key, value)
+        
+    session.add(db_event)
+    try:
+        session.commit()
+        session.refresh(db_event)
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail="Failed to update event")
+    return db_event
+
+@router.get("/routines", response_model=List[Routine])
+async def get_routines(session: Session = Depends(get_session), user_id: int = Depends(get_current_user_id)):
+    """時間帯順にすべてのルーティンを取得"""
+    statement = select(Routine).where(Routine.user_id == user_id).order_by(Routine.target_hour.asc())
+    try:
+        return session.exec(statement).all()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail="Failed to fetch routines")
+
+@router.post("/routines", response_model=Routine)
+async def create_routine(routine_data: RoutineCreate, session: Session = Depends(get_session), user_id: int = Depends(get_current_user_id)):
+    """新規タイムラインルーティンの策定"""
+    db_routine = Routine.model_validate(routine_data)
+    db_routine.user_id = user_id
+    session.add(db_routine)
+    try:
+        session.commit()
+        session.refresh(db_routine)
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail="Failed to create routine")
+    return db_routine
+
+@router.patch("/routines/{routine_id}/check", response_model=Routine)
+async def toggle_routine_check(routine_id: int, session: Session = Depends(get_session)):
+    """ルーティンの完了チェック（継続日数の増減）"""
+    db_routine = session.get(Routine, routine_id)
+    if not db_routine:
+        raise HTTPException(status_code=404, detail="Routine not found")
+    
+    db_routine.is_completed_today = not db_routine.is_completed_today
+    if db_routine.is_completed_today:
+        db_routine.streak_days += 1
+    else:
+        db_routine.streak_days = max(0, db_routine.streak_days - 1)
+        
+    db_routine.updated_at = datetime.now()
+    session.add(db_routine)
+    try:
+        session.commit()
+        session.refresh(db_routine)
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail="Failed to update routine status")
+    return db_routine

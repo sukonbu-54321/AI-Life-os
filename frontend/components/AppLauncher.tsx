@@ -5,7 +5,7 @@
 export default function AppLauncher() {
   // 既存の個人開発アプリや、よく使うツールのリンク集
   const apps = [
-    { name: 'Routine Calendar', url: 'https://routine-calendar-21b44.web.app/', icon: '📅' },
+    { name: 'Routine Calendar', url: 'http://localhost:3000/calendar', icon: '📅' },
     { name: 'Think Tank', url: 'https://thinktank-54321.web.app/', icon: '🧠' },
     { name: 'Kakeibo (Assets)', url: 'https://sukonbu-kakeibo.web.app/', icon: '💰' },
     { name: 'study-log', url: 'https://studyquest-54321.web.app/', icon: '📚' },

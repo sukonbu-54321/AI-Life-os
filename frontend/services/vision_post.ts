@@ -1,8 +1,9 @@
-// 【完全性(Integrity)】TypeScriptの型定義により、バックエンドが期待するデータ形式（SOP準拠）をフロントエンド側でも静的に保証。
 export type VisionInput = {
   content: string;
   term: 'short' | 'medium' | 'long';
   desireLevel: number;
+  startDate?: string;
+  targetDate?: string;
 };
 
 // 【保守性(Maintainability)】API通信ロジックをサービスとして分離。URL変更等の影響を局所化。
