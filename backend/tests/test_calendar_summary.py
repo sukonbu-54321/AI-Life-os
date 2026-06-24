@@ -8,6 +8,7 @@ from database import get_session
 from main import app
 from models import CalendarEvent, Health, Vision, SelfInvestment, DailyInsight
 from datetime import datetime
+from unittest.mock import patch
 
 # テスト用の一時的なデータベースファイルのセットアップ
 # SQLiteのインメモリ(:memory:)は接続ごとにDBが消滅する性質があるため、ファイルベースで確実にテーブルを永続化
@@ -62,19 +63,44 @@ def test_summary_empty_db(client):
     assert isinstance(res_data["data"]["progress"], float)
 
 # --- 3. サマリーAPIの正常系テスト (データあり) ---
-def test_summary_with_data(client, session):
-    # テスト用データの挿入
-    health = Health(excellent=True, note=None)
+@patch("routers.summary.fetch_latest_health")
+@patch("routers.summary.fetch_latest_pdca")
+@patch("routers.summary.fetch_latest_insight")
+@patch("routers.summary.fetch_total_pomodoros")
+@patch("routers.summary.fetch_spoke_calendar_events")
+@patch("routers.summary.fetch_recent_finance")
+@patch("routers.summary.fetch_kakeibo_summary")
+def test_summary_with_data(
+    mock_kakeibo_summary,
+    mock_recent_finance,
+    mock_calendar_events,
+    mock_total_pomodoros,
+    mock_insight,
+    mock_pdca,
+    mock_health,
+    client, 
+    session
+):
+    mock_health.return_value = {"excellent": True, "note": None, "sleep_hours": 7.5, "water_intake": 2.2, "meal_quality": "clean"}
+    mock_pdca.return_value = {"plan_task": "テストタスク", "pomodoro_count": 2}
+    mock_insight.return_value = {"content": "小さく始めることの大切さ", "category": "insight"}
+    mock_total_pomodoros.return_value = 2
+    mock_calendar_events.return_value = [
+        {"title": "本を読む", "is_completed": True, "start_time": "2026-05-18T09:00:00"}
+    ]
+    mock_recent_finance.return_value = []
+    mock_kakeibo_summary.return_value = {
+        "monthly_budget": 120000,
+        "total_spent": 8000,
+        "remaining_budget": 112000,
+        "status": "順調！",
+        "free_defense_balance": 54000,
+        "survival_runway": 5.4
+    }
+
+    # テスト用データの挿入 (HubのVisionはローカルDBにあるため、Visionのみ挿入)
     vision = Vision(content="サイドFIRE達成", term="long", desire_level=5)
-    insight = DailyInsight(content="小さく始めることの大切さ", action_change="翌朝タスクの最小化")
-    invest = SelfInvestment(activity_name="Pythonのテストコード作成", duration_minutes=45, category="学習", impact_score=0.00075)
-    event = CalendarEvent(title="本を読む", start_time=datetime(2026, 5, 18, 9, 0), end_time=datetime(2026, 5, 18, 10, 0), is_completed=True)
-    
-    session.add(health)
     session.add(vision)
-    session.add(insight)
-    session.add(invest)
-    session.add(event)
     session.commit()
 
     # BFFサマリーAPIをコール
@@ -87,6 +113,7 @@ def test_summary_with_data(client, session):
     assert res_data["data"]["latest_health"]["excellent"] is True
     assert res_data["data"]["latest_vision"]["content"] == "サイドFIRE達成"
     assert res_data["data"]["latest_insight"]["content"] == "小さく始めることの大切さ"
+    assert res_data["data"]["kakeibo_summary"]["survival_runway"] == 5.4
     
     # 各種進捗計算が正しく動いているか
     assert res_data["data"]["progress"] > 0

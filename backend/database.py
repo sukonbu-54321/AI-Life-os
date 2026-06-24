@@ -4,7 +4,6 @@ from sqlmodel import create_engine, SQLModel, Session
 # 【保守性(Maintainability) & 拡張性(Scalability)】
 # 環境変数 DATABASE_URL が設定されている場合はそれを使用し、
 # 設定されていない場合は従来の SQLite (sqlite:///database.db) に安全にフォールバックします。
-# 例: DATABASE_URL=postgresql://postgres:YOUR_PASSWORD@localhost:5432/mylifeos
 DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///database.db")
 
 # 【可用性(Availability) & 拡張性】
@@ -14,8 +13,15 @@ if DATABASE_URL.startswith("sqlite"):
     connect_args = {"check_same_thread": False}
     engine = create_engine(DATABASE_URL, connect_args=connect_args)
 else:
-    # PostgreSQL等本番RDB用の設定（コネクション切断対策のpre_pingを有効化）
-    engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+    # PostgreSQL等本番RDB用の設定（コネクション切断対策のpre_pingを有効化し、プール設定を最適化）
+    engine = create_engine(
+        DATABASE_URL,
+        pool_size=5,
+        max_overflow=10,
+        pool_timeout=30,
+        pool_recycle=1800,
+        pool_pre_ping=True
+    )
 
 def create_db_and_tables():
     SQLModel.metadata.create_all(engine)

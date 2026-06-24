@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from "react";
-import { postInsightData, type InsightInput as InsightInputData } from "../services/Insight_post";
+import { pendingSyncService } from '../services/pending_sync_service';
+import { type InsightInput as InsightInputData } from "../services/Insight_post";
 
 // 【保守性(Maintainability) / 拡張性(Scalability)】
 // 「気づき」と「改善アクション」をセットで管理。単なるログに留まらず成長を促進する設計。
@@ -21,8 +22,8 @@ export default function InsightInput({ onResult }: { onResult?: () => void }) {
     };
     
     try {
-      const result = await postInsightData(payload);
-      alert('Insight送信成功！' + JSON.stringify(result));
+      pendingSyncService.addPendingLog('insight', payload);
+      alert('気づき(Insight)を一時保存しました（後ほど同期ボタンでPostgreSQLに保存してください）。');
       setContent('');
       setAction('');
       if (onResult) {
@@ -30,7 +31,7 @@ export default function InsightInput({ onResult }: { onResult?: () => void }) {
       }
     } catch (error) {
       console.error("Insightコンポーネントでの送信エラー:", error);
-      alert('エラーが発生しました。バックエンドが起動しているか確認してください。');
+      alert('エラーが発生しました。');
     }
   }
 

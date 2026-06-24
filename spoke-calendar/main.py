@@ -16,10 +16,16 @@ app = FastAPI(
 )
 
 # CORS設定（Next.jsフロントエンドからのアクセスを許可）
+import os
+
 origins = [
     "http://localhost:3000",
     "http://127.0.0.1:3000",
 ]
+
+env_origins = os.getenv("ALLOWED_ORIGINS")
+if env_origins:
+    origins.extend([o.strip() for o in env_origins.split(",") if o.strip()])
 
 app.add_middleware(
     CORSMiddleware,
