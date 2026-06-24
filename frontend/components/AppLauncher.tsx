@@ -1,34 +1,32 @@
 'use client';
 
-// 【拡張性(Scalability)】既存システムへのハブ（ポータル）として機能。
-// 将来的な新機能も外部ツール連携から始められる柔軟性を確保。
+import Link from 'next/link';
+
+// 【拡張性(Scalability)】5大コアモジュールへのハブ（ポータル）として機能。
 export default function AppLauncher() {
-  // 既存の個人開発アプリや、よく使うツールのリンク集
   const apps = [
-    { name: 'Routine Calendar', url: 'http://localhost:3000/calendar', icon: '📅' },
-    { name: 'Think Tank', url: 'https://thinktank-54321.web.app/', icon: '🧠' },
-    { name: 'Kakeibo (Assets)', url: 'https://sukonbu-kakeibo.web.app/', icon: '💰' },
-    { name: 'study-log', url: 'https://studyquest-54321.web.app/', icon: '📚' },
-    { name: 'GitHub (Progress)', url: 'https://github.com/sukonbu-54321', icon: '🚀' },
+    { name: 'Routine Calendar', url: '/calendar', icon: '📅' },
+    { name: 'Think Tank (思考)', url: '/thought', icon: '🧠' },
+    { name: 'Kakeibo (家計簿)', url: '/kakeibo', icon: '💰' },
+    { name: 'Study Log (自己投資)', url: '/self-investment', icon: '📚' },
+    { name: 'Health Status (健康)', url: '/health', icon: '💪' },
   ];
 
   return (
-    <div className="p-4 border rounded-lg shadow-md w-full max-w-md bg-white text-black">
-      <h2 className="text-xl font-bold mb-4 text-center">App Launcher</h2>
+    <div className="p-6 border border-gray-100 rounded-2xl shadow-xl w-full bg-white text-black backdrop-blur-md">
+      <h2 className="text-xl font-extrabold mb-4 text-center text-gray-800 tracking-tight">App Launcher</h2>
       <div className="grid grid-cols-2 gap-4">
         {apps.map((app) => (
-          <a
+          <Link
             key={app.name}
             href={app.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex flex-col items-center justify-center p-4 bg-gray-50 rounded-xl hover:bg-blue-50 hover:border-blue-200 border transition-all"
+            className="flex flex-col items-center justify-center p-4 bg-gray-50 rounded-xl hover:bg-gradient-to-br hover:from-blue-50 hover:to-indigo-50 hover:border-blue-300 border border-gray-100 transition-all hover:scale-105 active:scale-95 shadow-sm"
           >
-            <span className="text-3xl mb-2">{app.icon}</span>
-            <span className="text-sm font-bold text-gray-700">{app.name}</span>
-          </a>
+            <span className="text-3xl mb-2 filter drop-shadow-sm">{app.icon}</span>
+            <span className="text-xs font-bold text-gray-700 text-center">{app.name}</span>
+          </Link>
         ))}
       </div>
     </div>
   );
-}
+}

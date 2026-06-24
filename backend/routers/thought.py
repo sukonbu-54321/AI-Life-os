@@ -1,62 +1,70 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, select
 from database import get_session
-from models import ThoughtMessage
+from models import ThoughtsLog, ThoughtsLogCreate
 from services.ai_service import chat_with_ollama
 from pydantic import BaseModel
+from typing import List, Optional
+from datetime import date
 
 router = APIRouter(prefix="/thought", tags=["Thought"])
 
+class ChatMessage(BaseModel):
+    role: str
+    content: str
+
 class ChatRequest(BaseModel):
     message: str
-
-@router.get("/history")
-async def get_thought_history(session: Session = Depends(get_session)):
-    try:
-        stmt = select(ThoughtMessage).order_by(ThoughtMessage.recorded_at.asc())
-        # 最新の15件を取得
-        messages = session.exec(stmt).all()
-        return {"success": True, "data": messages}
-    except Exception as e:
-        print(f"Fetch Thought History Error: {e}")
-        raise HTTPException(status_code=500, detail="会話履歴の取得に失敗しました。")
+    history: List[ChatMessage] = []
 
 @router.post("/chat")
-async def post_thought_chat(request: ChatRequest, session: Session = Depends(get_session)):
+async def post_thought_chat(request: ChatRequest):
     try:
         user_message_text = request.message.strip()
         if not user_message_text:
             raise HTTPException(status_code=400, detail="メッセージを入力してください。")
 
-        # 1. ユーザーメッセージをDBに保存
-        user_msg = ThoughtMessage(role="user", content=user_message_text)
-        session.add(user_msg)
-        session.commit()
-        session.refresh(user_msg)
+        # チャットログはDB保存せず、Ollamaの呼び出しに投げ、返答を返すだけ（揮発性保持方針）
+        assistant_reply = await chat_with_ollama(request.history, user_message_text)
 
-        # 2. 直近の会話履歴（最大10件）を取得して Ollama に投げる
-        stmt = select(ThoughtMessage).order_by(ThoughtMessage.recorded_at.desc()).limit(11)
-        recent_messages = session.exec(stmt).all()
-        # 最新が user_msg 自身なので、それより前の履歴を取得するためリバース＆スライス
-        recent_messages.reverse()
-        history_msgs = recent_messages[:-1] # 最後の要素（今回の発言）を除く履歴
-
-        # 3. AI参謀の回答を生成
-        assistant_reply = await chat_with_ollama(history_msgs, user_message_text)
-
-        # 4. AIの回答をDBに保存
-        assistant_msg = ThoughtMessage(role="assistant", content=assistant_reply)
-        session.add(assistant_msg)
-        session.commit()
-        session.refresh(assistant_msg)
-
-        # 5. 最新の履歴を含めて返却
         return {
             "success": True,
-            "reply": assistant_reply,
-            "data": [user_msg, assistant_msg]
+            "reply": assistant_reply
         }
     except Exception as e:
-        session.rollback()
         print(f"Thought Chat Error: {e}")
         raise HTTPException(status_code=500, detail=f"AI参謀との通信に失敗しました。詳細: {str(e)}")
+
+# Markdown資料・気づき保存エンドポイント（確定ボタン用）
+@router.post("/save", status_code=status.HTTP_201_CREATED)
+async def save_thought_document(
+    data: ThoughtsLogCreate,
+    session: Session = Depends(get_session)
+):
+    try:
+        if len(data.content) > 5000:
+            raise HTTPException(status_code=400, detail="容量防衛のため、内容は5000文字以下にしてください。")
+
+        # 日付とuser_idで重複がないかチェックする（thoughts_logsは同日内に複数ログ作成可能だが、unique_user_date_thought制約を適用）
+        db_log = ThoughtsLog.model_validate(data)
+        session.add(db_log)
+        session.commit()
+        session.refresh(db_log)
+        return {"success": True, "data": db_log}
+    except HTTPException as he:
+        raise he
+    except Exception as e:
+        session.rollback()
+        print(f"Save Thought Document Error: {e}")
+        raise HTTPException(status_code=500, detail=f"思考ログの保存に失敗しました。詳細: {str(e)}")
+
+# 保存済み思考ログの一覧取得
+@router.get("/documents")
+async def get_saved_documents(session: Session = Depends(get_session)):
+    try:
+        stmt = select(ThoughtsLog).order_by(ThoughtsLog.created_at.desc())
+        docs = session.exec(stmt).all()
+        return {"success": True, "data": docs}
+    except Exception as e:
+        print(f"Fetch Saved Documents Error: {e}")
+        raise HTTPException(status_code=500, detail="保存済みログの取得に失敗しました。")
