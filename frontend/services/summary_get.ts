@@ -47,12 +47,15 @@ export interface SummaryData {
     total_spent: number;
     remaining_budget: number;
     status: string;
+    free_defense_balance?: number;
   } | null;
   delta: number;
   theoretical_progress: number;
   progress: number;
   remaining_days: number; // ★ ここを追加！
   the_one_thing: string;
+  brain_buff?: boolean;
+  debug_alert?: string | null;
 }
 
 export interface SummaryResponse {

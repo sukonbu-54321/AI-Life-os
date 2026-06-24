@@ -1,7 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, select, func
 from database import get_session
-from models import KakeiboTransaction, KakeiboTransactionCreate, KakeiboFixedCost, KakeiboFixedCostCreate, KakeiboBudget, KakeiboBudgetCreate
+from models import (
+    KakeiboTransaction, KakeiboTransactionCreate, KakeiboFixedCost, KakeiboFixedCostCreate, 
+    KakeiboBudget, KakeiboBudgetCreate, FiveAssetsLog, FiveAssetsLogCreate
+)
 from datetime import datetime, date
 import calendar
 
@@ -13,7 +16,6 @@ async def get_kakeibo_summary(session: Session = Depends(get_session)):
         now = datetime.now()
         current_month_str = now.strftime("%Y-%m")
         
-        # 1. 予算を取得、なければデフォルト（100,000円）を作成
         budget_stmt = select(KakeiboBudget).where(KakeiboBudget.month == current_month_str)
         budget_record = session.exec(budget_stmt).first()
         if not budget_record:
@@ -24,8 +26,6 @@ async def get_kakeibo_summary(session: Session = Depends(get_session)):
         
         monthly_budget = budget_record.amount
         
-        # 2. 当月の固定費自動記録判定＆実行
-        # 当月既に記録された固定費リストを取得
         start_of_month = datetime(now.year, now.month, 1)
         if now.month == 12:
             end_of_month = datetime(now.year + 1, 1, 1)
@@ -35,7 +35,6 @@ async def get_kakeibo_summary(session: Session = Depends(get_session)):
         fixed_costs_stmt = select(KakeiboFixedCost).where(KakeiboFixedCost.is_active == True)
         active_fixed_costs = session.exec(fixed_costs_stmt).all()
         
-        # デフォルトの固定費設定がない場合は、初期設定として作成（家賃65,000円、通信費5,000円など）
         if not active_fixed_costs:
             default_fixed = [
                 KakeiboFixedCost(amount=65000, category="固定費", note="家賃（自動記録）", day_of_month=25),
@@ -47,7 +46,6 @@ async def get_kakeibo_summary(session: Session = Depends(get_session)):
             active_fixed_costs = default_fixed
 
         for fc in active_fixed_costs:
-            # 今月この固定費が既に記録されているかチェック (note と amount で照合)
             existing_tx_stmt = select(KakeiboTransaction).where(
                 KakeiboTransaction.is_fixed_cost == True,
                 KakeiboTransaction.note == fc.note,
@@ -56,9 +54,6 @@ async def get_kakeibo_summary(session: Session = Depends(get_session)):
             )
             existing_tx = session.exec(existing_tx_stmt).first()
             if not existing_tx:
-                # 記録されていなければ自動記録！
-                # 本日時点でその日を過ぎているか、または月次取得した時点で自動計上
-                # (仕様書に基づき、当月サマリー取得時に自動的に記録を行う)
                 recorded_date = datetime(now.year, now.month, min(fc.day_of_month, calendar.monthrange(now.year, now.month)[1]))
                 new_tx = KakeiboTransaction(
                     amount=fc.amount,
@@ -71,24 +66,28 @@ async def get_kakeibo_summary(session: Session = Depends(get_session)):
         
         session.commit()
 
-        # 3. 支出合計の計算
         tx_stmt = select(func.sum(KakeiboTransaction.amount)).where(
             KakeiboTransaction.recorded_at >= start_of_month,
             KakeiboTransaction.recorded_at < end_of_month
         )
         total_spent = session.exec(tx_stmt).one() or 0
-        
-        # 4. 残り予算とステータスの判定
         remaining_budget = monthly_budget - total_spent
         
-        # 経過日数のパーセンテージ
         days_in_month = calendar.monthrange(now.year, now.month)[1]
         elapsed_days = now.day
         elapsed_ratio = elapsed_days / days_in_month
         spent_ratio = total_spent / monthly_budget if monthly_budget > 0 else 0
-        
-        # 支出のペースが経過日数ペース以下なら「順調」、超えていたら「要警戒」
         status_msg = "順調！" if spent_ratio <= elapsed_ratio else "要警戒！"
+        
+        # 自由防衛費残高の計算 (連結ロジック):
+        # 自由防衛費 = (総収入 side_income) - (総ノイズ支出 noise_expense) + 初期残高 (54,000円をベースにする)
+        sum_income = session.exec(select(func.sum(FiveAssetsLog.side_income))).one() or 0
+        sum_noise = session.exec(select(func.sum(FiveAssetsLog.noise_expense))).one() or 0
+        free_defense_balance = 54000 + sum_income - sum_noise
+        
+        # 改ざん防止のための生存期間 (Survival Runway) のバックエンド計算移行 (最低コスト: 10,000円)
+        monthly_cost = total_spent if total_spent >= 10000 else 10000
+        survival_runway = round(free_defense_balance / monthly_cost, 1)
         
         return {
             "success": True,
@@ -96,7 +95,9 @@ async def get_kakeibo_summary(session: Session = Depends(get_session)):
                 "monthly_budget": monthly_budget,
                 "total_spent": total_spent,
                 "remaining_budget": remaining_budget,
-                "status": status_msg
+                "status": status_msg,
+                "free_defense_balance": free_defense_balance,
+                "survival_runway": survival_runway
             }
         }
     except Exception as e:
@@ -110,9 +111,44 @@ async def create_transaction(data: KakeiboTransactionCreate, session: Session = 
         session.add(db_tx)
         session.commit()
         session.refresh(db_tx)
+
+        # 連結ロジック: 取引が作成されたら当日の five_assets_logs に自動集計
+        today = date.today()
+        stmt = select(FiveAssetsLog).where(FiveAssetsLog.user_id == "1", FiveAssetsLog.date == today)
+        db_finance = session.exec(stmt).first()
+
+        # 分類判定
+        noise_add = 0
+        invest_add = 0
+        income_add = 0
+        
+        if data.category == "自己投資":
+            invest_add = data.amount
+        elif data.category in ["食費", "交際費", "その他"] and not data.isFixedCost:
+            # 自己投資や固定費以外の変動費をノイズ支出（無駄遣い）としてテスト的に集計
+            noise_add = data.amount
+        
+        if db_finance:
+            db_finance.noise_expense += noise_add
+            db_finance.investment_amount += invest_add
+            db_finance.side_income += income_add
+            session.add(db_finance)
+        else:
+            db_finance = FiveAssetsLog(
+                user_id="1",
+                date=today,
+                noise_expense=noise_add,
+                investment_amount=invest_add,
+                side_income=income_add,
+                power_memo="自動取引連携ログ"
+            )
+            session.add(db_finance)
+            
+        session.commit()
         return {"success": True, "data": db_tx}
     except Exception as e:
         session.rollback()
+        print(f"Transaction Create Error: {e}")
         raise HTTPException(status_code=500, detail="支出の記録に失敗しました。")
 
 @router.post("/fixed-cost", status_code=status.HTTP_201_CREATED)
@@ -130,7 +166,6 @@ async def create_fixed_cost(data: KakeiboFixedCostCreate, session: Session = Dep
 @router.post("/budget", status_code=status.HTTP_201_CREATED)
 async def create_budget(data: KakeiboBudgetCreate, session: Session = Depends(get_session)):
     try:
-        # 既存の当月予算がある場合は更新、なければ新規作成
         budget_stmt = select(KakeiboBudget).where(KakeiboBudget.month == data.month)
         db_budget = session.exec(budget_stmt).first()
         if db_budget:
@@ -145,3 +180,32 @@ async def create_budget(data: KakeiboBudgetCreate, session: Session = Depends(ge
     except Exception as e:
         session.rollback()
         raise HTTPException(status_code=500, detail="予算設定の保存に失敗しました。")
+
+# 新規追加: 1日1行家計簿のUpsertエンドポイント（防衛費、ノイズ支出等のクイック登録用）
+@router.post("/finance", status_code=status.HTTP_201_CREATED)
+async def upsert_finance(data: FiveAssetsLogCreate, session: Session = Depends(get_session)):
+    try:
+        stmt = select(FiveAssetsLog).where(
+            FiveAssetsLog.user_id == data.user_id,
+            FiveAssetsLog.date == data.date
+        )
+        db_finance = session.exec(stmt).first()
+
+        if db_finance:
+            db_finance.noise_expense = data.noise_expense
+            db_finance.investment_amount = data.investment_amount
+            db_finance.side_income = data.side_income
+            if data.power_memo:
+                db_finance.power_memo = data.power_memo
+            session.add(db_finance)
+        else:
+            db_finance = FiveAssetsLog.model_validate(data)
+            session.add(db_finance)
+
+        session.commit()
+        session.refresh(db_finance)
+        return {"success": True, "data": db_finance}
+    except Exception as e:
+        session.rollback()
+        print(f"Finance Upsert Error: {e}")
+        raise HTTPException(status_code=500, detail=f"家計簿ログの保存に失敗しました。詳細: {str(e)}")
