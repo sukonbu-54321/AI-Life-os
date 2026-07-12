@@ -1,0 +1,155 @@
+version: '3.8'
+
+services:
+  # 🐘 PostgreSQL Database Container
+  db:
+    image: postgres:15-alpine
+    container_name: my-life-os-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_password
+      POSTGRES_DB: my_life_os
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d my_life_os"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - os-network
+
+  # 🚀 BFF Hub Backend (FastAPI)
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: my-life-os-backend
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres_password@db:5432/my_life_os
+      JWT_SECRET_KEY: my-life-os-super-secret-key-12345
+      DB_CONNECT_RETRIES: 5
+      DB_CONNECT_RETRY_DELAY: 2.0
+      DB_CONNECT_BACKOFF_FACTOR: 2.0
+      API_MAX_RETRIES: 3
+      API_RETRY_DELAY: 0.5
+      API_BACKOFF_FACTOR: 2.0
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - os-network
+
+  # 📅 Spoke Calendar Service
+  spoke-calendar:
+    build:
+      context: .
+      dockerfile: spoke-calendar/Dockerfile
+    container_name: my-life-os-spoke-calendar
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres_password@db:5432/my_life_os
+      DB_CONNECT_RETRIES: 5
+      DB_CONNECT_RETRY_DELAY: 2.0
+    ports:
+      - "8002:8002"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - os-network
+
+  # 🧠 Spoke Think (AI Advisor) Service
+  spoke-think:
+    build:
+      context: .
+      dockerfile: spoke-think/Dockerfile
+    container_name: my-life-os-spoke-think
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres_password@db:5432/my_life_os
+      DB_CONNECT_RETRIES: 5
+      DB_CONNECT_RETRY_DELAY: 2.0
+    ports:
+      - "8003:8003"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - os-network
+
+  # 📝 Spoke Study (PDCA / Pomodoro) Service
+  spoke-study:
+    build:
+      context: .
+      dockerfile: spoke-study/Dockerfile
+    container_name: my-life-os-spoke-study
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres_password@db:5432/my_life_os
+      DB_CONNECT_RETRIES: 5
+      DB_CONNECT_RETRY_DELAY: 2.0
+    ports:
+      - "8004:8004"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - os-network
+
+  # 💸 Spoke Kakeibo (Finance) Service
+  spoke-kakeibo:
+    build:
+      context: .
+      dockerfile: spoke-kakeibo/Dockerfile
+    container_name: my-life-os-spoke-kakeibo
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres_password@db:5432/my_life_os
+      DB_CONNECT_RETRIES: 5
+      DB_CONNECT_RETRY_DELAY: 2.0
+    ports:
+      - "8005:8005"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - os-network
+
+  # 🥗 Spoke Health (Status / Sleep) Service
+  spoke-health:
+    build:
+      context: .
+      dockerfile: spoke-health/Dockerfile
+    container_name: my-life-os-spoke-health
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres_password@db:5432/my_life_os
+      DB_CONNECT_RETRIES: 5
+      DB_CONNECT_RETRY_DELAY: 2.0
+    ports:
+      - "8006:8006"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - os-network
+
+  # ⚡ Frontend Next.js Client
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    container_name: my-life-os-frontend
+    ports:
+      - "3000:3000"
+    depends_on:
+      - backend
+    networks:
+      - os-network
+
+volumes:
+  postgres_data:
+
+networks:
+  os-network:
+    driver: bridge
