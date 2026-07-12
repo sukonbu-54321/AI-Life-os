@@ -1,0 +1,14 @@
+# Ignore node modules and build artifacts from copy
+node_modules
+.next
+out
+build
+.venv
+venv
+__pycache__
+*.pyc
+*.db
+.env
+.env.local
+.git
+.gitignore
