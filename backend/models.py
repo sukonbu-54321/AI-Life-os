@@ -1,7 +1,7 @@
 # pyrefly: ignore [missing-import]
-from sqlmodel import SQLModel, Field
+from sqlmodel import SQLModel, Field, UniqueConstraint
 from typing import Optional
-from datetime import datetime
+from datetime import datetime, date as dt_date
 from pydantic import ConfigDict, model_validator
 
 # 【完全性(Integrity) / 保守性(Maintainability)】
@@ -12,7 +12,7 @@ class HealthCreate(SQLModel):
     good: bool = False
     bad: bool = False
     note: Optional[str] = None
-    sleep_score: Optional[int] = Field(default=None, ge=0, le=100)
+    sleep_hours: Optional[float] = Field(default=None, ge=0.0, le=24.0)
     sleep_note: Optional[str] = None
     morning_activity: Optional[str] = None
 
@@ -22,7 +22,7 @@ class HealthCreate(SQLModel):
         has_note = bool(self.note and self.note.strip())
         total_inputs = icon_count + (1 if has_note else 0)
         
-        has_sleep = self.sleep_score is not None or bool(self.sleep_note and self.sleep_note.strip())
+        has_sleep = self.sleep_hours is not None or bool(self.sleep_note and self.sleep_note.strip())
         has_morning = bool(self.morning_activity and self.morning_activity.strip())
 
         if total_inputs > 1:
@@ -43,6 +43,7 @@ class VisionCreate(SQLModel):
     desire_level: int = Field(alias="desireLevel", lt=6)
     start_date: Optional[datetime] = Field(default=None, alias="startDate")
     target_date: Optional[datetime] = Field(default=None, alias="targetDate")
+    is_active: bool = Field(default=True, alias="isActive")
 
 class Vision(VisionCreate, table=True):
     model_config = ConfigDict(populate_by_name=True)
@@ -129,4 +130,84 @@ class ThoughtMessage(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     role: str # "user" または "assistant"
     content: str
-    recorded_at: datetime = Field(default_factory=datetime.now)
+    recorded_at: datetime = Field(default_factory=datetime.now)
+
+# --- ★統合仕様書に基づく新日次ログモデル ---
+
+class ThoughtsLogCreate(SQLModel):
+    user_id: str = Field(default="1")
+    date: dt_date = Field(default_factory=dt_date.today)
+    category: str # 'idea', 'insight', 'doc'
+    content: str = Field(max_length=5000)
+
+class ThoughtsLog(ThoughtsLogCreate, table=True):
+    __tablename__ = "thoughts_logs"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    created_at: datetime = Field(default_factory=datetime.now)
+    
+    __table_args__ = (
+        UniqueConstraint("user_id", "date", "id", name="unique_user_date_thought"),
+    )
+
+class StudyPDCALogCreate(SQLModel):
+    user_id: str = Field(default="1")
+    date: dt_date = Field(default_factory=dt_date.today)
+    plan_task: str = Field(max_length=255)
+    pomodoro_count: int = Field(default=0)
+    learned_check: Optional[str] = Field(default=None, max_length=1000)
+    next_action: Optional[str] = Field(default=None, max_length=1000)
+    is_success: bool = Field(default=False)
+
+class StudyPDCALog(StudyPDCALogCreate, table=True):
+    __tablename__ = "study_pdca_logs"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    
+    __table_args__ = (
+        UniqueConstraint("user_id", "date", name="unique_user_date_study"),
+    )
+
+class FiveAssetsLogCreate(SQLModel):
+    user_id: str = Field(default="1")
+    date: dt_date = Field(default_factory=dt_date.today)
+    noise_expense: int = Field(default=0)
+    investment_amount: int = Field(default=0)
+    side_income: int = Field(default=0)
+    power_memo: Optional[str] = Field(default=None, max_length=500)
+
+class FiveAssetsLog(FiveAssetsLogCreate, table=True):
+    __tablename__ = "five_assets_logs"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    
+    __table_args__ = (
+        UniqueConstraint("user_id", "date", name="unique_user_date_finance"),
+    )
+
+class LifeStatusLogCreate(SQLModel):
+    user_id: str = Field(default="1")
+    date: dt_date = Field(default_factory=dt_date.today)
+    sleep_hours: float
+    water_intake: float
+    exercise_minutes: int = Field(default=0)
+    meal_quality: str # 'clean', 'normal', 'noise'
+    daily_image: Optional[str] = Field(default=None)
+
+class LifeStatusLog(LifeStatusLogCreate, table=True):
+    __tablename__ = "life_status_logs"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    
+    __table_args__ = (
+        UniqueConstraint("user_id", "date", name="unique_user_date_health"),
+    )
+
+class UserCreate(SQLModel):
+    username: str = Field(index=True, unique=True)
+    email: str = Field(index=True, unique=True)
+    password: str
+
+class User(SQLModel, table=True):
+    __tablename__ = "users"
+    id: Optional[int] = Field(default=None, primary_key=True)
+    username: str = Field(index=True, unique=True)
+    email: str = Field(index=True, unique=True)
+    hashed_password: str
+

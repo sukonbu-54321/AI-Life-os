@@ -1,16 +1,17 @@
-// 【完全性(Integrity)】送信データの型を定義し、バックエンドとの整合性を静的に保証。
 export type HealthInput = {
   excellent: boolean;
   good: boolean;
   bad: boolean;
   note: string | null;
+  sleep_hours?: number | null;
+  sleep_note?: string | null;
+  morning_activity?: string | null;
 };
 
-// 【保守性(Maintainability)】API通信係をサービス化。コンポーネントから通信詳細を隠蔽。
+const apiBaseUrl = process.env.NEXT_PUBLIC_HEALTH_API_URL || "http://127.0.0.1:8006";
+
 export async function postHealthData(data: HealthInput) {
   try {
-    // FastAPIのURLへデータを送信 (localhost:8000 はバックエンドのアドレス)
-    const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000";
     const response = await fetch(`${apiBaseUrl}/api/v1/health`, {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
@@ -18,15 +19,53 @@ export async function postHealthData(data: HealthInput) {
     });
 
     if (!response.ok) {
-      // 400や500エラーが返ってきたらエラーを投げる
       throw new Error(`APIエラー  : ${response.status}`);
     }
 
-    // 成功したらJSONデータを返す
     return await response.json();
-
   } catch (error) {
     console.error('Health送信エラー:', error);
     throw error;
   }
 }
+
+export type LifeStatusInput = {
+  user_id?: string;
+  date: string;
+  sleep_hours: number;
+  water_intake: number;
+  exercise_minutes: number;
+  meal_quality: 'clean' | 'normal' | 'noise';
+  daily_image?: string | null; // Base64
+};
+
+export async function postLifeStatusData(data: LifeStatusInput) {
+  try {
+    const response = await fetch(`${apiBaseUrl}/api/v1/status`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(data),
+    });
+
+    if (!response.ok) {
+      throw new Error(`APIエラー: ${response.status}`);
+    }
+
+    return await response.json();
+  } catch (error) {
+    console.error('LifeStatus送信エラー:', error);
+    throw error;
+  }
+}
+
+export async function fetchStatusHistory(limit = 50) {
+  try {
+    const response = await fetch(`${apiBaseUrl}/api/v1/status/history?limit=${limit}`);
+    if (!response.ok) throw new Error(`APIエラー: ${response.status}`);
+    return await response.json();
+  } catch (error) {
+    console.error('Status履歴取得エラー:', error);
+    throw error;
+  }
+}
+

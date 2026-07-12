@@ -1,7 +1,8 @@
 // frontend/app/calendar/page.tsx
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import Link from "next/link";
 import { calendarService, CalendarEvent, Routine } from "@/services/calendar_post";
 
 export default function CalendarPage() {
@@ -39,6 +40,10 @@ export default function CalendarPage() {
     return () => clearInterval(timer);
   }, []);
 
+  // 24:00 (日付変更) を検知して自動リセット
+  const currentDateStr = currentTime.toDateString();
+  const lastDateRef = useRef(currentDateStr);
+
   // 現在の「時（Hour）」をリアルタイムに抽出
   const currentHour = useMemo(() => currentTime.getHours(), [currentTime]);
 
@@ -50,10 +55,18 @@ export default function CalendarPage() {
       const sd = new Date(selectedDate.getFullYear(), selectedDate.getMonth() - 1, 1).toISOString();
       const ed = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 2, 0).toISOString();
 
+      let savedBase = 54000;
+      if (typeof window !== 'undefined') {
+        const localBase = localStorage.getItem('my_life_os_base_defense');
+        if (localBase) {
+          savedBase = Number(localBase);
+        }
+      }
+
       const [fetchedEvents, fetchedRoutines, summaryRes] = await Promise.all([
         calendarService.getEvents(sd, ed),
         calendarService.getRoutines(),
-        fetch("http://127.0.0.1:8000/api/v1/summary")
+        fetch(`http://127.0.0.1:8000/api/v1/summary?base_defense_balance=${savedBase}`)
           .then((res) => res.ok ? res.json() : { success: false, data: null })
           .catch((e) => {
             console.warn("サマリー同期失敗", e);
@@ -73,6 +86,13 @@ export default function CalendarPage() {
   }, [selectedDate]);
 
   useEffect(() => {
+    if (lastDateRef.current !== currentDateStr) {
+      lastDateRef.current = currentDateStr;
+      fetchAllData();
+    }
+  }, [currentDateStr, fetchAllData]);
+
+  useEffect(() => {
     Promise.resolve().then(() => {
       fetchAllData();
     });
@@ -81,6 +101,11 @@ export default function CalendarPage() {
       .then(data => setHolidays(data))
       .catch(e => console.error("祝日取得失敗:", e));
   }, [fetchAllData]);
+
+  // Mission完了カウントの算出（ENGAGE NEW MISSIONで追加された項目＝イベントにチェックが入っているもの）
+  const completedMissionsCount = useMemo(() => {
+    return events.filter(e => e.is_completed).length;
+  }, [events]);
 
   // --- 3. 現在時刻の横線位置計算（Dayビュー用） ---
   const currentTimePosition = useMemo(() => {
@@ -155,6 +180,17 @@ export default function CalendarPage() {
     }
   };
 
+  const handleDeleteRoutine = async (id: number) => {
+    if (!window.confirm("このルーティンを削除しますか？")) return;
+    try {
+      await calendarService.deleteRoutine(id);
+      await fetchAllData();
+    } catch (e) {
+      console.error(e);
+      alert("ルーティンの削除に失敗しました: " + (e as Error).message);
+    }
+  };
+
   const openNewModal = (dateStr: string, hour = 9) => {
     setEditingItemId(null);
     setFormData({ type: "event", title: "", date: dateStr, hour, endHour: hour + 1, repeat: "none", description: "" });
@@ -198,12 +234,12 @@ export default function CalendarPage() {
 
   return (
     <div suppressHydrationWarning className="min-h-screen bg-[#0d0e12] text-gray-100 font-mono flex">
-      <div className="flex-1 flex flex-col p-6 overflow-hidden max-h-screen">
+      <div className="flex-1 flex flex-col p-4 lg:p-6 overflow-y-auto lg:overflow-hidden lg:max-h-screen">
         
         {/* HUDトップバー */}
-        <div className="flex justify-between items-center bg-[#14161d] border border-gray-800 rounded-xl px-6 py-4 mb-6 shadow-xl">
-          <div className="flex items-center gap-6">
-            <h1 className="text-xl font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-orange-400 to-amber-500 uppercase">
+        <div className="flex flex-col md:flex-row justify-between items-center bg-[#14161d] border border-gray-800 rounded-xl p-4 md:px-6 md:py-4 mb-6 gap-4 shadow-xl">
+          <div className="flex flex-col sm:flex-row items-center gap-4 sm:gap-6 w-full md:w-auto text-center sm:text-left">
+            <h1 className="text-lg lg:text-xl font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-orange-400 to-amber-500 uppercase">
               CHRONOS CALENDAR HUB
             </h1>
             <div className="text-xs text-gray-400 bg-gray-900 px-3 py-1.5 rounded-md border border-gray-800">
@@ -211,21 +247,24 @@ export default function CalendarPage() {
             </div>
           </div>
 
-          <div className="flex gap-4 text-xs">
+          <div className="flex flex-wrap justify-center gap-3 md:gap-4 text-xs w-full md:w-auto">
             <div className="bg-[#181a24] border border-gray-800 px-4 py-2 rounded-lg">
               DELTA: <span className={`font-bold ${summary && summary.delta >= 0 ? "text-emerald-400" : "text-red-400"}`}>
                 {summary ? `${summary.delta >= 0 ? "+" : ""}${summary.delta}%` : "SYNC..."}
               </span>
             </div>
             <div className="bg-[#181a24] border border-orange-500/20 px-4 py-2 rounded-lg">
-              COMPLETED: <span className="text-orange-400 font-bold">{summary?.completed_tasks ?? 0}</span>
+              COMPLETED: <span className="text-orange-400 font-bold">{completedMissionsCount}</span>
             </div>
+            <Link href="/" className="px-4 py-2 bg-white/10 hover:bg-white/20 rounded-lg text-sm font-semibold transition-all">
+              ← ダッシュボードへ戻る
+            </Link>
           </div>
         </div>
 
-        <div className="flex-1 grid grid-cols-4 gap-6 overflow-hidden">
+        <div className="flex-1 grid grid-cols-1 lg:grid-cols-4 gap-6 overflow-visible lg:overflow-hidden">
           {/* 左サイドバー: 目標設定 ＆ 🌟既存完コピ・タイムライン発光型ルーティン表 */}
-          <div className="col-span-1 flex flex-col gap-6 overflow-y-auto">
+          <div className="col-span-1 flex flex-col gap-6 overflow-visible lg:overflow-y-auto">
             
             {/* 戦略目標パネル */}
             <div className="bg-[#14161d] border border-gray-800 rounded-xl p-5 shadow-lg">
@@ -312,10 +351,22 @@ export default function CalendarPage() {
                         </div>
                       </div>
 
-                      {/* 継続日数バッジ */}
-                      <div className={`flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold ${isCurrentActive ? "bg-orange-500 text-black" : "bg-orange-950/30 text-orange-400 border border-orange-500/10"}`}>
-                        <span>🔥</span>
-                        <span>{routine.streak_days}D</span>
+                      {/* 継続日数バッジ & 削除ボタン */}
+                      <div className="flex items-center gap-2 flex-shrink-0">
+                        <div className={`flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold ${isCurrentActive ? "bg-orange-500 text-black" : "bg-orange-950/30 text-orange-400 border border-orange-500/10"}`}>
+                          <span>🔥</span>
+                          <span>{routine.streak_days}D</span>
+                        </div>
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteRoutine(routine.id);
+                          }}
+                          className="text-red-400 hover:text-red-300 text-xs p-1 hover:bg-red-500/10 rounded transition-all"
+                          title="削除"
+                        >
+                          🗑️
+                        </button>
                       </div>
                     </div>
                   );
@@ -339,10 +390,10 @@ export default function CalendarPage() {
           </div>
 
           {/* 右メイングリッド */}
-          <div className="col-span-3 bg-[#14161d] border border-gray-800 rounded-xl p-6 shadow-xl flex flex-col overflow-hidden">
+          <div className="col-span-1 lg:col-span-3 bg-[#14161d] border border-gray-800 rounded-xl p-4 lg:p-6 shadow-xl flex flex-col overflow-hidden">
             
             {/* カレンダーヘッダーナビ */}
-            <div className="flex justify-between items-center mb-4 border-b border-gray-800 pb-3">
+            <div className="flex flex-col sm:flex-row justify-between items-center gap-3 mb-4 border-b border-gray-800 pb-3">
               <div className="flex items-center gap-3">
                 <button onClick={() => {
                   const d = new Date(selectedDate);
@@ -350,8 +401,8 @@ export default function CalendarPage() {
                   if (viewMode === "week") d.setDate(d.getDate() - 7);
                   if (viewMode === "month") d.setMonth(d.getMonth() - 1);
                   setSelectedDate(d);
-                }} className="px-2 py-1 bg-gray-900 border border-gray-800 rounded hover:bg-gray-800 text-xs">◀</button>
-                <h2 className="text-sm font-bold text-white">
+                }} className="px-2.5 py-1 bg-gray-900 border border-gray-800 rounded-lg hover:bg-gray-800 text-xs transition">◀</button>
+                <h2 className="text-sm font-bold text-white select-none">
                   {selectedDate.getFullYear()}年 {selectedDate.getMonth() + 1}月
                   {viewMode === "day" && ` ${selectedDate.getDate()}日`}
                 </h2>
@@ -361,9 +412,9 @@ export default function CalendarPage() {
                   if (viewMode === "week") d.setDate(d.getDate() + 7);
                   if (viewMode === "month") d.setMonth(d.getMonth() + 1);
                   setSelectedDate(d);
-                }} className="px-2 py-1 bg-gray-900 border border-gray-800 rounded hover:bg-gray-800 text-xs">▶</button>
+                }} className="px-2.5 py-1 bg-gray-900 border border-gray-800 rounded-lg hover:bg-gray-800 text-xs transition">▶</button>
               </div>
-              <button onClick={() => setSelectedDate(new Date())} className="text-xs bg-gray-900 border border-gray-800 px-3 py-1 rounded hover:bg-gray-800 text-gray-400">TODAY</button>
+              <button onClick={() => setSelectedDate(new Date())} className="text-xs bg-gray-900 border border-gray-800 px-4 py-1.5 rounded-lg hover:bg-gray-800 text-gray-400 font-semibold transition">TODAY</button>
             </div>
 
             {/* 各種ビューエリア */}
@@ -373,96 +424,111 @@ export default function CalendarPage() {
               ) : viewMode === "day" ? (
                 
                 // --- Dayビュー（オレンジ横インジケーター） ---
-                <div className="relative space-y-1 min-h-[1200px]">
-                  {getDateKey(selectedDate) === getDateKey(new Date()) && (
-                    <div className="absolute left-14 right-0 border-t-2 border-orange-500 z-10 flex items-center pointer-events-none transition-all duration-500" style={{ top: `${currentTimePosition}px` }}>
-                      <span className="bg-orange-500 text-black font-bold text-[8px] px-1 py-0.5 rounded-r transform -translate-y-1/2">CURRENT</span>
-                    </div>
-                  )}
-
-                  {Array.from({ length: 24 }).map((_, hour) => {
-                    const dayItems = getFilteredItems(formattedSelectedDate).filter(item => new Date(item.start_time).getHours() === hour);
-                    return (
-                      <div key={hour} className="flex border-b border-gray-800/30 h-[50px] group hover:bg-gray-900/10" onClick={() => openNewModal(formattedSelectedDate, hour)}>
-                        <div className="w-14 text-[10px] text-gray-600 font-mono pt-1 select-none">{String(hour).padStart(2, "0")}:00</div>
-                        <div className="flex-1 p-0.5 flex gap-2 overflow-x-auto">
-                          {dayItems.map(item => (
-                            <div key={item.id} onClick={(e) => { e.stopPropagation(); openEditModal(item); }} className={`px-3 py-1 rounded-lg border text-xs flex justify-between items-center cursor-pointer transition min-w-[150px] h-full ${item.is_completed ? "bg-gray-950 border-gray-900 opacity-40" : item.type === "event" ? "bg-orange-950/40 border-orange-500/30 text-orange-300" : "bg-blue-950/40 border-blue-500/30 text-blue-300"}`}>
-                              <span className={item.is_completed ? "line-through text-gray-600" : "truncate"}>{item.title}</span>
-                              <button onClick={(e) => toggleComplete(item.id, e)} className="w-4 h-4 border border-current flex items-center justify-center rounded text-[9px] hover:bg-white/10 flex-shrink-0">{item.is_completed ? "✓" : ""}</button>
-                            </div>
-                          ))}
-                        </div>
+                <div className="overflow-x-auto w-full">
+                  <div className="relative min-h-[1200px] min-w-[500px]">
+                    {getDateKey(selectedDate) === getDateKey(new Date()) && (
+                      <div className="absolute left-14 right-0 border-t-2 border-orange-500 z-10 flex items-center pointer-events-none transition-all duration-500" style={{ top: `${currentTimePosition}px` }}>
+                        <span className="bg-orange-500 text-black font-bold text-[8px] px-1 py-0.5 rounded-r transform -translate-y-1/2">CURRENT</span>
                       </div>
-                    );
-                  })}
+                    )}
+
+                    {Array.from({ length: 24 }).map((_, hour) => {
+                      const dayItems = getFilteredItems(formattedSelectedDate).filter(item => new Date(item.start_time).getHours() === hour);
+                      const hourRoutines = routines.filter(r => r.target_hour === hour);
+                      return (
+                        <div key={hour} className="flex border-b border-gray-800/30 h-[50px] group hover:bg-gray-900/10" onClick={() => openNewModal(formattedSelectedDate, hour)}>
+                          <div className="w-14 text-[10px] text-gray-600 font-mono pt-1 select-none">{String(hour).padStart(2, "0")}:00</div>
+                          <div className="flex-1 p-0.5 flex gap-2 overflow-x-auto">
+                            {/* ルーティン項目の描画 */}
+                            {hourRoutines.map(r => (
+                              <div key={`routine-${r.id}`} onClick={(e) => { e.stopPropagation(); }} className={`px-3 py-1 rounded-lg border text-xs flex justify-between items-center transition min-w-[150px] h-full ${r.is_completed_today ? "bg-gray-950 border-gray-900 opacity-40" : "bg-purple-950/40 border-purple-500/30 text-purple-300"}`}>
+                                <span className={r.is_completed_today ? "line-through text-gray-600 truncate" : "truncate"}>🔁 {r.title}</span>
+                                <button onClick={(e) => { e.stopPropagation(); handleToggleRoutine(r.id); }} className="w-4 h-4 border border-current flex items-center justify-center rounded text-[9px] hover:bg-white/10 flex-shrink-0">{r.is_completed_today ? "✓" : ""}</button>
+                              </div>
+                            ))}
+                            {/* 通常カレンダー項目の描画 */}
+                            {dayItems.map(item => (
+                              <div key={item.id} onClick={(e) => { e.stopPropagation(); openEditModal(item); }} className={`px-3 py-1 rounded-lg border text-xs flex justify-between items-center cursor-pointer transition min-w-[150px] h-full ${item.is_completed ? "bg-gray-950 border-gray-900 opacity-40" : item.type === "event" ? "bg-orange-950/40 border-orange-500/30 text-orange-300" : "bg-blue-950/40 border-blue-500/30 text-blue-300"}`}>
+                                <span className={item.is_completed ? "line-through text-gray-600" : "truncate"}>{item.title}</span>
+                                <button onClick={(e) => toggleComplete(item.id, e)} className="w-4 h-4 border border-current flex items-center justify-center rounded text-[9px] hover:bg-white/10 flex-shrink-0">{item.is_completed ? "✓" : ""}</button>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               ) : viewMode === "week" ? (
                 
                 // --- 週ビュー ---
-                <div className="grid grid-cols-7 gap-2 h-full min-h-[450px]">
-                  {weekDays.map((day, i) => {
-                    const dateStr = getDateKey(day); const isToday = dateStr === getDateKey(new Date());
-                    const isHoliday = !!holidays[dateStr]; const dayItems = getFilteredItems(dateStr);
+                <div className="overflow-x-auto w-full">
+                  <div className="grid grid-cols-7 gap-2 h-full min-h-[450px] min-w-[700px]">
+                    {weekDays.map((day, i) => {
+                      const dateStr = getDateKey(day); const isToday = dateStr === getDateKey(new Date());
+                      const isHoliday = !!holidays[dateStr]; const dayItems = getFilteredItems(dateStr);
 
-                    return (
-                      <div key={i} className={`bg-[#181a24] border rounded-xl p-2 flex flex-col min-h-[350px] ${isToday ? "border-orange-500 bg-orange-950/5" : "border-gray-800"}`}>
-                        <div className="text-center border-b border-gray-800 pb-1 mb-2 flex flex-col items-center">
-                          <span className={`text-[10px] font-bold ${day.getDay() === 0 || isHoliday ? "text-red-400" : day.getDay() === 6 ? "text-blue-400" : "text-gray-500"}`}>
-                            {["日", "月", "火", "水", "木", "金", "土"][day.getDay()]}
-                          </span>
-                          <span className={`text-xs font-black ${isToday ? "text-orange-400 text-sm" : "text-white"}`}>{day.getDate()}</span>
-                          {isHoliday && <span className="text-[8px] text-red-500 font-bold truncate w-full max-w-[65px]">{holidays[dateStr]}</span>}
-                        </div>
-                        <div className="flex-1 space-y-1.5 overflow-y-auto pr-0.5" onClick={() => openNewModal(dateStr)}>
-                          {dayItems.map(item => (
-                            <div key={item.id} onClick={(e) => { e.stopPropagation(); openEditModal(item); }} className={`p-2 rounded-lg border text-[11px] flex flex-col gap-1 cursor-pointer transition ${item.is_completed ? "bg-gray-950 border-gray-900 opacity-30" : item.type === "event" ? "bg-orange-950/40 border-orange-500/20 hover:border-orange-500/40 text-orange-300" : "bg-blue-950/40 border-blue-500/20 hover:border-blue-500/40 text-blue-300"}`}>
-                              <div className="flex justify-between items-start gap-1">
-                                <span className={`truncate flex-1 ${item.is_completed ? "line-through text-gray-600" : "font-bold text-gray-200"}`}>{item.title}</span>
-                                <button onClick={(e) => toggleComplete(item.id, e)} className="w-3.5 h-3.5 border border-current flex items-center justify-center rounded text-[8px] flex-shrink-0">{item.is_completed ? "✓" : ""}</button>
+                      return (
+                        <div key={i} className={`bg-[#181a24] border rounded-xl p-2 flex flex-col min-h-[350px] ${isToday ? "border-orange-500 bg-orange-950/5" : "border-gray-800"}`}>
+                          <div className="text-center border-b border-gray-800 pb-1 mb-2 flex flex-col items-center">
+                            <span className={`text-[10px] font-bold ${day.getDay() === 0 || isHoliday ? "text-red-400" : day.getDay() === 6 ? "text-blue-400" : "text-gray-500"}`}>
+                              {["日", "月", "火", "水", "木", "金", "土"][day.getDay()]}
+                            </span>
+                            <span className={`text-xs font-black ${isToday ? "text-orange-400 text-sm" : "text-white"}`}>{day.getDate()}</span>
+                            {isHoliday && <span className="text-[8px] text-red-500 font-bold truncate w-full max-w-[65px]">{holidays[dateStr]}</span>}
+                          </div>
+                          <div className="flex-1 space-y-1.5 overflow-y-auto pr-0.5" onClick={() => openNewModal(dateStr)}>
+                            {dayItems.map(item => (
+                              <div key={item.id} onClick={(e) => { e.stopPropagation(); openEditModal(item); }} className={`p-2 rounded-lg border text-[11px] flex flex-col gap-1 cursor-pointer transition ${item.is_completed ? "bg-gray-950 border-gray-900 opacity-30" : item.type === "event" ? "bg-orange-950/40 border-orange-500/20 hover:border-orange-500/40 text-orange-300" : "bg-blue-950/40 border-blue-500/20 hover:border-blue-500/40 text-blue-300"}`}>
+                                <div className="flex justify-between items-start gap-1">
+                                  <span className={`truncate flex-1 ${item.is_completed ? "line-through text-gray-600" : "font-bold text-gray-200"}`}>{item.title}</span>
+                                  <button onClick={(e) => toggleComplete(item.id, e)} className="w-3.5 h-3.5 border border-current flex items-center justify-center rounded text-[8px] flex-shrink-0">{item.is_completed ? "✓" : ""}</button>
+                                </div>
+                                <span className="text-[9px] text-gray-500">{new Date(item.start_time).getHours()}:00</span>
                               </div>
-                              <span className="text-[9px] text-gray-500">{new Date(item.start_time).getHours()}:00</span>
-                            </div>
-                          ))}
+                            ))}
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
+                      );
+                    })}
+                  </div>
                 </div>
               ) : (
                 
                 // --- 月ビュー（祝日直接マッピング） ---
-                <div className="flex flex-col gap-1 h-full min-h-[480px]">
-                  <div className="grid grid-cols-7 text-center text-[10px] font-bold text-gray-500 border-b border-gray-800 pb-1">
-                    {["月", "火", "水", "木", "金", "土", "日"].map((d, i) => <div key={i}>{d}</div>)}
-                  </div>
-                  {monthWeeks.map((week, wi) => (
-                    <div key={wi} className="grid grid-cols-7 gap-1 flex-1 min-h-[75px]">
-                      {week.map((day, di) => {
-                        const dateStr = getDateKey(day); const isCurrentMonth = day.getMonth() === selectedDate.getMonth();
-                        const isToday = dateStr === getDateKey(new Date()); const isHoliday = !!holidays[dateStr]; const dayItems = getFilteredItems(dateStr);
-
-                        return (
-                          <div key={di} onClick={() => openNewModal(dateStr)} className={`bg-[#181a24] border rounded-lg p-1 flex flex-col justify-between overflow-hidden cursor-pointer transition ${isToday ? "border-orange-500 bg-orange-950/5" : "border-gray-900/60"} ${!isCurrentMonth ? "opacity-20" : ""}`}>
-                            <div className="flex justify-between items-center px-1">
-                              <span className={`text-[10px] font-bold ${isToday ? "text-orange-400" : !isCurrentMonth ? "text-gray-700" : day.getDay() === 0 || isHoliday ? "text-red-400" : day.getDay() === 6 ? "text-blue-400" : "text-gray-400"}`}>
-                                {day.getDate()}
-                              </span>
-                              {isHoliday && isCurrentMonth && <span className="text-[7px] text-red-400 font-bold truncate max-w-[45px]">{holidays[dateStr]}</span>}
-                            </div>
-                            <div className="flex-1 overflow-hidden space-y-0.5 mt-1">
-                              {dayItems.slice(0, 2).map(item => (
-                                <div key={item.id} onClick={(e) => { e.stopPropagation(); openEditModal(item); }} className={`text-[9px] px-1 py-0.5 rounded border truncate ${item.is_completed ? "bg-gray-950 border-gray-900 text-gray-600 line-through" : item.type === "event" ? "bg-orange-950/30 border-orange-500/10 text-orange-400" : "bg-blue-950/30 border-blue-500/10 text-blue-400"}`}>
-                                  {item.title}
-                                </div>
-                              ))}
-                              {dayItems.length > 2 && <div className="text-[8px] text-gray-600 text-center">+{dayItems.length - 2} MORE</div>}
-                            </div>
-                          </div>
-                        );
-                      })}
+                <div className="overflow-x-auto w-full">
+                  <div className="flex flex-col gap-1 h-full min-h-[480px] min-w-[700px]">
+                    <div className="grid grid-cols-7 text-center text-[10px] font-bold text-gray-500 border-b border-gray-800 pb-1">
+                      {["月", "火", "水", "木", "金", "土", "日"].map((d, i) => <div key={i}>{d}</div>)}
                     </div>
-                  ))}
+                    {monthWeeks.map((week, wi) => (
+                      <div key={wi} className="grid grid-cols-7 gap-1 flex-1 min-h-[75px]">
+                        {week.map((day, di) => {
+                          const dateStr = getDateKey(day); const isCurrentMonth = day.getMonth() === selectedDate.getMonth();
+                          const isToday = dateStr === getDateKey(new Date()); const isHoliday = !!holidays[dateStr]; const dayItems = getFilteredItems(dateStr);
+
+                          return (
+                            <div key={di} onClick={() => openNewModal(dateStr)} className={`bg-[#181a24] border rounded-lg p-1 flex flex-col justify-between overflow-hidden cursor-pointer transition ${isToday ? "border-orange-500 bg-orange-950/5" : "border-gray-900/60"} ${!isCurrentMonth ? "opacity-20" : ""}`}>
+                              <div className="flex justify-between items-center px-1">
+                                <span className={`text-[10px] font-bold ${isToday ? "text-orange-400" : !isCurrentMonth ? "text-gray-700" : day.getDay() === 0 || isHoliday ? "text-red-400" : day.getDay() === 6 ? "text-blue-400" : "text-gray-400"}`}>
+                                  {day.getDate()}
+                                </span>
+                                {isHoliday && isCurrentMonth && <span className="text-[7px] text-red-400 font-bold truncate max-w-[45px]">{holidays[dateStr]}</span>}
+                              </div>
+                              <div className="flex-1 overflow-hidden space-y-0.5 mt-1">
+                                {dayItems.slice(0, 2).map(item => (
+                                  <div key={item.id} onClick={(e) => { e.stopPropagation(); openEditModal(item); }} className={`text-[9px] px-1 py-0.5 rounded border truncate ${item.is_completed ? "bg-gray-950 border-gray-900 text-gray-600 line-through" : item.type === "event" ? "bg-orange-950/30 border-orange-500/10 text-orange-400" : "bg-blue-950/30 border-blue-500/10 text-blue-400"}`}>
+                                    {item.title}
+                                  </div>
+                                ))}
+                                {dayItems.length > 2 && <div className="text-[8px] text-gray-600 text-center">+{dayItems.length - 2} MORE</div>}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>

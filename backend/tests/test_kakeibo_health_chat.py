@@ -5,6 +5,7 @@ from database import get_session
 from main import app
 from models import Health, SelfInvestment, KakeiboBudget, KakeiboTransaction, KakeiboFixedCost, ThoughtMessage
 from datetime import datetime
+from unittest.mock import patch, AsyncMock
 
 TEST_DB_FILE = "test_database_new.db"
 test_engine = create_engine(f"sqlite:///{TEST_DB_FILE}", connect_args={"check_same_thread": False})
@@ -45,7 +46,7 @@ def test_health_morning_activity_linkage(client, session):
         "good": False,
         "bad": False,
         "note": None,
-        "sleep_score": 85,
+        "sleep_hours": 8.5,
         "sleep_note": "Nellマットレス最高！",
         "morning_activity": "朝のジムで筋トレ"
     }
@@ -54,7 +55,7 @@ def test_health_morning_activity_linkage(client, session):
     assert response.status_code == 200
     res_data = response.json()
     assert res_data["success"] is True
-    assert res_data["data"]["sleep_score"] == 85
+    assert res_data["data"]["sleep_hours"] == 8.5
     assert res_data["data"]["morning_activity"] == "朝のジムで筋トレ"
     assert "recommendation" in res_data["data"]
 
@@ -94,18 +95,17 @@ def test_kakeibo_summary_and_fixed_cost_auto_logging(client, session):
     assert summary_data["data"]["remaining_budget"] == 120000 - 8000
 
 # --- 3. AI参謀チャットエンドポイントのテスト ---
-def test_thought_chat_endpoint(client, session):
+@patch("routers.thought.chat_with_ollama", new_callable=AsyncMock)
+def test_thought_chat_endpoint(mock_chat, client, session):
+    mock_chat.return_value = "これはAIの回答です。"
     chat_payload = {"message": "自己分析の方法を教えて"}
     response = client.post("/api/v1/thought/chat", json=chat_payload)
     assert response.status_code == 200
     res_data = response.json()
     assert res_data["success"] is True
-    assert "reply" in res_data
+    assert res_data["reply"] == "これはAIの回答です。"
     
-    # データベースに会話が保存されたか検証
+    # データベースに会話が保存されない仕様（揮発性）になったため、保存件数が0であることを検証
     stmt = select(ThoughtMessage).order_by(ThoughtMessage.recorded_at.asc())
     messages = session.exec(stmt).all()
-    assert len(messages) == 2
-    assert messages[0].role == "user"
-    assert messages[0].content == "自己分析の方法を教えて"
-    assert messages[1].role == "assistant"
+    assert len(messages) == 0
