@@ -21,8 +21,8 @@ export interface KakeiboBudgetInput {
 }
 
 export const kakeiboService = {
-  async fetchSummary() {
-    const res = await fetch(`${BASE_URL}/api/v1/kakeibo/summary`);
+  async fetchSummary(baseDefenseBalance = 54000) {
+    const res = await fetch(`${BASE_URL}/api/v1/kakeibo/summary?base_defense_balance=${baseDefenseBalance}`);
     if (!res.ok) throw new Error("Failed to fetch Kakeibo summary");
     return res.json();
   },
@@ -88,6 +88,22 @@ export const kakeiboService = {
   async fetchFinanceHistory(limit = 50) {
     const res = await fetch(`${BASE_URL}/api/v1/kakeibo/finance/history?limit=${limit}`);
     if (!res.ok) throw new Error("Failed to fetch finance history");
+    return res.json();
+  },
+
+  async deleteTransaction(id: number) {
+    const res = await fetch(`${BASE_URL}/api/v1/kakeibo/transaction/${id}`, {
+      method: "DELETE"
+    });
+    if (!res.ok) throw new Error("Failed to delete transaction");
+    return res.json();
+  },
+
+  async deleteFixedCost(id: number) {
+    const res = await fetch(`${BASE_URL}/api/v1/kakeibo/fixed-cost/${id}`, {
+      method: "DELETE"
+    });
+    if (!res.ok) throw new Error("Failed to delete fixed cost");
     return res.json();
   }
 };

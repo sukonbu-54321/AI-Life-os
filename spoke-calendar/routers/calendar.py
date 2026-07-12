@@ -98,7 +98,19 @@ async def get_routines(session: Session = Depends(get_session), user_id: int = D
     """時間帯順にすべてのルーティンを取得"""
     statement = select(Routine).where(Routine.user_id == user_id).order_by(Routine.target_hour.asc())
     try:
-        return session.exec(statement).all()
+        routines = session.exec(statement).all()
+        today_date = datetime.now().date()
+        changed = False
+        for r in routines:
+            if r.updated_at.date() != today_date:
+                r.is_completed_today = False
+                r.updated_at = datetime.now()
+                session.add(r)
+                changed = True
+        if changed:
+            session.commit()
+            routines = session.exec(statement).all()
+        return routines
     except Exception as e:
         raise HTTPException(status_code=500, detail="Failed to fetch routines")
 
@@ -138,3 +150,17 @@ async def toggle_routine_check(routine_id: int, session: Session = Depends(get_s
         session.rollback()
         raise HTTPException(status_code=500, detail="Failed to update routine status")
     return db_routine
+
+@router.delete("/routines/{routine_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_routine(routine_id: int, session: Session = Depends(get_session)):
+    """ルーティンの削除"""
+    db_routine = session.get(Routine, routine_id)
+    if not db_routine:
+        raise HTTPException(status_code=404, detail="Routine not found")
+    session.delete(db_routine)
+    try:
+        session.commit()
+    except Exception as e:
+        session.rollback()
+        raise HTTPException(status_code=500, detail="Failed to delete routine")
+    return None

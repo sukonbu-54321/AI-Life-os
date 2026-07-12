@@ -15,6 +15,8 @@ export default function HealthInputComponent({ onResult }: HealthInputComponentP
   const [exerciseMinutes, setExerciseMinutes] = useState<number>(30);
   const [mealQuality, setMealQuality] = useState<'clean' | 'normal' | 'noise'>('normal');
   const [base64Image, setBase64Image] = useState<string | null>(null);
+  const [uploadedImageUrl, setUploadedImageUrl] = useState<string | null>(null);
+  const [uploading, setUploading] = useState<boolean>(false);
   const [imageUploadedToday, setImageUploadedToday] = useState<boolean>(false);
 
   // Check if image already uploaded today on client-side
@@ -25,6 +27,18 @@ export default function HealthInputComponent({ onResult }: HealthInputComponentP
       setImageUploadedToday(true);
     }
   }, []);
+
+  const dataURLtoBlob = (dataurl: string): Blob => {
+    const arr = dataurl.split(',');
+    const mime = arr[0].match(/:(.*?);/)?.[1] || 'image/jpeg';
+    const bstr = atob(arr[1]);
+    let n = bstr.length;
+    const u8arr = new Uint8Array(n);
+    while (n--) {
+      u8arr[n] = bstr.charCodeAt(n);
+    }
+    return new Blob([u8arr], { type: mime });
+  };
 
   // Quick Emoji preset populator
   const applyEmojiPreset = (preset: 'excellent' | 'good' | 'bad') => {
@@ -56,12 +70,39 @@ export default function HealthInputComponent({ onResult }: HealthInputComponentP
     }
 
     try {
+      setUploading(true);
       // フロントエンドでの圧縮・リサイズ
       const compressedB64 = await compressImage(file);
       setBase64Image(compressedB64);
+
+      // Multipart Form Dataでサーバーへ画像アップロード
+      const blob = dataURLtoBlob(compressedB64);
+      const formData = new FormData();
+      formData.append('file', blob, 'daily_image.jpg');
+
+      const healthApiUrl = process.env.NEXT_PUBLIC_HEALTH_API_URL || "http://127.0.0.1:8006";
+      const res = await fetch(`${healthApiUrl}/api/v1/status/upload-image`, {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!res.ok) {
+        throw new Error(`アップロード失敗: ${res.status}`);
+      }
+
+      const result = await res.json();
+      if (result.success && result.image_url) {
+        setUploadedImageUrl(result.image_url);
+      } else {
+        throw new Error('画像の保存処理に失敗しました。');
+      }
     } catch (err) {
       console.error(err);
-      alert("画像の圧縮に失敗しました。ファイル形式を確認してください。");
+      alert("画像のアップロードに失敗しました。");
+      setBase64Image(null);
+      setUploadedImageUrl(null);
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -75,14 +116,14 @@ export default function HealthInputComponent({ onResult }: HealthInputComponentP
       water_intake: waterIntake,
       exercise_minutes: exerciseMinutes,
       meal_quality: mealQuality,
-      daily_image: base64Image
+      daily_image: uploadedImageUrl
     };
 
     try {
       pendingSyncService.addPendingLog('health', payload);
       alert('健康ライフログを一時保存しました。\n同期時にPostgreSQLに保存されます。');
       
-      if (base64Image) {
+      if (uploadedImageUrl) {
         localStorage.setItem('my_life_os_image_uploaded_date', today);
         setImageUploadedToday(true);
       }
@@ -220,9 +261,16 @@ export default function HealthInputComponent({ onResult }: HealthInputComponentP
                 type="file" 
                 accept="image/*" 
                 onChange={handleImageChange}
-                className="w-full text-[10px] bg-gray-900 border border-gray-800 p-1.5 rounded text-gray-400 file:mr-2 file:py-1 file:px-2 file:rounded-md file:border-0 file:text-[10px] file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-500 cursor-pointer"
+                disabled={uploading}
+                className="w-full text-[10px] bg-gray-900 border border-gray-800 p-1.5 rounded text-gray-400 file:mr-2 file:py-1 file:px-2 file:rounded-md file:border-0 file:text-[10px] file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-500 cursor-pointer disabled:opacity-50"
               />
             </div>
+          )}
+          {uploading && (
+            <p className="text-[9px] text-cyan-400 mt-1 animate-pulse">📤 画像を圧縮・サーバーにアップロード中...</p>
+          )}
+          {uploadedImageUrl && !uploading && (
+            <p className="text-[9px] text-emerald-400 mt-1">✓ サーバーへのアップロード完了</p>
           )}
           {base64Image && (
             <div className="mt-2 flex items-center gap-2">
@@ -241,7 +289,8 @@ export default function HealthInputComponent({ onResult }: HealthInputComponentP
 
       <button 
         onClick={handleSubmit}
-        className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black py-2 rounded-xl transition-all flex-shrink-0"
+        disabled={uploading}
+        className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black py-2 rounded-xl transition-all flex-shrink-0"
       >
         健康ログを一時保存
       </button>
