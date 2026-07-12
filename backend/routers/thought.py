@@ -3,6 +3,7 @@ from sqlmodel import Session, select
 from database import get_session
 from models import ThoughtsLog, ThoughtsLogCreate
 from services.ai_service import chat_with_ollama
+from dependencies import get_current_username
 from pydantic import BaseModel
 from typing import List, Optional
 from datetime import date
@@ -18,14 +19,14 @@ class ChatRequest(BaseModel):
     history: List[ChatMessage] = []
 
 @router.post("/chat")
-async def post_thought_chat(request: ChatRequest):
+async def post_thought_chat(request: ChatRequest, username: str = Depends(get_current_username)):
     try:
         user_message_text = request.message.strip()
         if not user_message_text:
             raise HTTPException(status_code=400, detail="メッセージを入力してください。")
 
         # チャットログはDB保存せず、Ollamaの呼び出しに投げ、返答を返すだけ（揮発性保持方針）
-        assistant_reply = await chat_with_ollama(request.history, user_message_text)
+        assistant_reply = await chat_with_ollama(request.history, user_message_text, username)
 
         return {
             "success": True,

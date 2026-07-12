@@ -83,9 +83,11 @@ export default function CoreSlider({ summaryData }: CoreSliderProps) {
           <p className="text-sm font-black flex justify-between">
             <span>Status: {summaryData?.latest_health?.excellent ? 'EXCELLENT 🚀' : 
             summaryData?.latest_health?.good ? 'STABLE ✅' : 'RECOVERY NEEDED 🛠️'}</span>
-            {summaryData?.latest_health?.sleep_score && (
+            {(summaryData?.latest_health?.sleep_hours !== undefined && summaryData?.latest_health?.sleep_hours !== null) ? (
+              <span className="text-emerald-400 font-mono">睡眠: {summaryData.latest_health.sleep_hours}時間</span>
+            ) : summaryData?.latest_health?.sleep_score ? (
               <span className="text-emerald-400 font-mono">睡眠: {summaryData.latest_health.sleep_score}点</span>
-            )}
+            ) : null}
           </p>
           {summaryData?.latest_health?.sleep_note && (
             <p className="opacity-70 italic text-[10px]">({summaryData.latest_health.sleep_note})</p>

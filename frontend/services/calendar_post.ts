@@ -119,5 +119,12 @@ export const calendarService = {
     });
     if (!res.ok) await handleError(res, "Failed to toggle routine");
     return res.json();
+  },
+
+  async deleteRoutine(routineId: number): Promise<void> {
+    const res = await fetch(`${BASE_URL}/calendar/routines/${routineId}`, {
+      method: "DELETE",
+    });
+    if (!res.ok) await handleError(res, "Failed to delete routine");
   }
 };

@@ -13,7 +13,7 @@ export default function HealthPage() {
   // AI健康診断用のステート
   const [healthStatus, setHealthStatus] = useState<'excellent' | 'good' | 'bad'>('good');
   const [healthNote, setHealthNote] = useState('');
-  const [sleepScore, setSleepScore] = useState(70);
+  const [sleepHoursQuick, setSleepHoursQuick] = useState(7.0);
   const [sleepNote, setSleepNote] = useState('');
   const [morningActivity, setMorningActivity] = useState('');
   const [aiRecommendation, setAiRecommendation] = useState('');
@@ -54,7 +54,7 @@ export default function HealthPage() {
         good: healthStatus === 'good',
         bad: healthStatus === 'bad',
         note: healthNote || null,
-        sleep_score: sleepScore,
+        sleep_hours: sleepHoursQuick,
         sleep_note: sleepNote || null,
         morning_activity: morningActivity || null
       });
@@ -196,13 +196,14 @@ export default function HealthPage() {
 
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-slate-400 mb-1">睡眠スコア (0-100)</label>
+                  <label className="block text-xs font-bold text-slate-400 mb-1">睡眠時間 (hours)</label>
                   <input
                     type="number"
-                    value={sleepScore}
-                    onChange={(e) => setSleepScore(Number(e.target.value))}
+                    step="0.1"
+                    value={sleepHoursQuick}
+                    onChange={(e) => setSleepHoursQuick(Number(e.target.value))}
                     min={0}
-                    max={100}
+                    max={24}
                     className="w-full bg-slate-950 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-rose-500"
                   />
                 </div>
@@ -300,7 +301,7 @@ export default function HealthPage() {
 
               {/* 圧縮画像アップロード対応 */}
               <div>
-                <label className="block text-xs font-bold text-slate-400 mb-1">本日の食事写真 (150KB圧縮制限付き)</label>
+                <label className="block text-xs font-bold text-slate-400 mb-1">本日の食事写真 (任意, 150KB圧縮制限付き)</label>
                 <input
                   type="file"
                   accept="image/*"

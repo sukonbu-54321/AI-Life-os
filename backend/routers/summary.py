@@ -8,7 +8,7 @@ from models import (
 from datetime import datetime, timedelta, date
 from typing import Optional
 from services.ai_service import ask_strategy_ai
-from dependencies import get_current_user_id
+from dependencies import get_current_user_id, get_current_username
 import calendar
 import httpx
 import asyncio
@@ -18,11 +18,33 @@ router = APIRouter()
 # タイムアウト設定 (3.0秒に最適化して可用性を担保)
 TIMEOUT = 3.0
 
+import os
+
+async def get_with_retry(client: httpx.AsyncClient, url: str, timeout: float = TIMEOUT) -> httpx.Response:
+    max_retries = int(os.getenv("API_MAX_RETRIES", "3"))
+    retry_delay = float(os.getenv("API_RETRY_DELAY", "0.5"))
+    backoff_factor = float(os.getenv("API_BACKOFF_FACTOR", "2.0"))
+
+    current_delay = retry_delay
+    for attempt in range(1, max_retries + 1):
+        try:
+            res = await client.get(url, timeout=timeout)
+            if res.status_code < 500:
+                return res
+            res.raise_for_status()
+        except Exception as e:
+            if attempt == max_retries:
+                raise e
+            await asyncio.sleep(current_delay)
+            current_delay *= backoff_factor
+
 # Spoke Calendar API からイベントを取得するヘルパー関数
-async def fetch_spoke_calendar_events(client: httpx.AsyncClient, start_date: str) -> list:
+async def fetch_spoke_calendar_events(client: httpx.AsyncClient, start_date: str, end_date: Optional[str] = None) -> list:
     try:
         url = f"http://127.0.0.1:8002/api/v1/calendar?start_date={start_date}"
-        res = await client.get(url, timeout=TIMEOUT)
+        if end_date:
+            url += f"&end_date={end_date}"
+        res = await get_with_retry(client, url, timeout=TIMEOUT)
         if res.status_code == 200:
             data = res.json()
             return data if isinstance(data, list) else data.get("data", [])
@@ -33,7 +55,7 @@ async def fetch_spoke_calendar_events(client: httpx.AsyncClient, start_date: str
 async def fetch_latest_health(client: httpx.AsyncClient) -> Optional[dict]:
     try:
         url = "http://127.0.0.1:8006/api/v1/status/history?limit=1"
-        res = await client.get(url, timeout=TIMEOUT)
+        res = await get_with_retry(client, url, timeout=TIMEOUT)
         if res.status_code == 200:
             res_data = res.json()
             history = res_data.get("data", [])
@@ -46,7 +68,7 @@ async def fetch_latest_health(client: httpx.AsyncClient) -> Optional[dict]:
 async def fetch_latest_pdca(client: httpx.AsyncClient) -> Optional[dict]:
     try:
         url = "http://127.0.0.1:8004/api/v1/pdca/history?limit=1"
-        res = await client.get(url, timeout=TIMEOUT)
+        res = await get_with_retry(client, url, timeout=TIMEOUT)
         if res.status_code == 200:
             res_data = res.json()
             history = res_data.get("data", [])
@@ -59,7 +81,7 @@ async def fetch_latest_pdca(client: httpx.AsyncClient) -> Optional[dict]:
 async def fetch_total_pomodoros(client: httpx.AsyncClient, start_date: str) -> int:
     try:
         url = f"http://127.0.0.1:8004/api/v1/pdca/total-pomodoros?start_date={start_date}"
-        res = await client.get(url, timeout=TIMEOUT)
+        res = await get_with_retry(client, url, timeout=TIMEOUT)
         if res.status_code == 200:
             res_data = res.json()
             return res_data.get("total", 0)
@@ -70,7 +92,7 @@ async def fetch_total_pomodoros(client: httpx.AsyncClient, start_date: str) -> i
 async def fetch_latest_insight(client: httpx.AsyncClient) -> Optional[dict]:
     try:
         url = "http://127.0.0.1:8003/api/v1/thought/documents"
-        res = await client.get(url, timeout=TIMEOUT)
+        res = await get_with_retry(client, url, timeout=TIMEOUT)
         if res.status_code == 200:
             res_data = res.json()
             docs = res_data.get("data", [])
@@ -84,7 +106,7 @@ async def fetch_latest_insight(client: httpx.AsyncClient) -> Optional[dict]:
 async def fetch_recent_thoughts(client: httpx.AsyncClient, days: int = 3) -> list:
     try:
         url = "http://127.0.0.1:8003/api/v1/thought/documents"
-        res = await client.get(url, timeout=TIMEOUT)
+        res = await get_with_retry(client, url, timeout=TIMEOUT)
         if res.status_code == 200:
             res_data = res.json()
             docs = res_data.get("data", [])
@@ -107,7 +129,7 @@ async def fetch_recent_thoughts(client: httpx.AsyncClient, days: int = 3) -> lis
 async def fetch_latest_finance(client: httpx.AsyncClient) -> Optional[dict]:
     try:
         url = "http://127.0.0.1:8005/api/v1/kakeibo/finance/history?limit=1"
-        res = await client.get(url, timeout=TIMEOUT)
+        res = await get_with_retry(client, url, timeout=TIMEOUT)
         if res.status_code == 200:
             res_data = res.json()
             history = res_data.get("data", [])
@@ -120,7 +142,7 @@ async def fetch_latest_finance(client: httpx.AsyncClient) -> Optional[dict]:
 async def fetch_recent_finance(client: httpx.AsyncClient, days: int = 3) -> list:
     try:
         url = "http://127.0.0.1:8005/api/v1/kakeibo/finance/history?limit=50"
-        res = await client.get(url, timeout=TIMEOUT)
+        res = await get_with_retry(client, url, timeout=TIMEOUT)
         if res.status_code == 200:
             res_data = res.json()
             history = res_data.get("data", [])
@@ -140,10 +162,10 @@ async def fetch_recent_finance(client: httpx.AsyncClient, days: int = 3) -> list
         print(f"Spoke Kakeibo Recent Finance Error: {e}")
     return []
 
-async def fetch_kakeibo_summary(client: httpx.AsyncClient) -> dict:
+async def fetch_kakeibo_summary(client: httpx.AsyncClient, base_defense_balance: int = 54000) -> dict:
     try:
-        url = "http://127.0.0.1:8005/api/v1/kakeibo/summary"
-        res = await client.get(url, timeout=TIMEOUT)
+        url = f"http://127.0.0.1:8005/api/v1/kakeibo/summary?base_defense_balance={base_defense_balance}"
+        res = await get_with_retry(client, url, timeout=TIMEOUT)
         if res.status_code == 200:
             res_data = res.json()
             return res_data.get("data", {})
@@ -154,35 +176,77 @@ async def fetch_kakeibo_summary(client: httpx.AsyncClient) -> dict:
         "total_spent": 0,
         "remaining_budget": 100000,
         "status": "取得失敗",
-        "free_defense_balance": 54000,
+        "free_defense_balance": base_defense_balance,
         "survival_runway": 5.4
     }
 
+async def fetch_routines(client: httpx.AsyncClient) -> list:
+    try:
+        url = "http://127.0.0.1:8002/api/v1/calendar/routines"
+        res = await get_with_retry(client, url, timeout=TIMEOUT)
+        if res.status_code == 200:
+            return res.json()
+    except Exception as e:
+        print(f"Spoke Calendar Routines Fetch Error: {e}")
+    return []
+
 @router.get("/summary")
 async def get_dashboard_summary(
+    period: str = "all",
+    base_defense_balance: int = 54000,
     session: Session = Depends(get_session),
-    user_id: int = Depends(get_current_user_id)
+    user_id: int = Depends(get_current_user_id),
+    username: str = Depends(get_current_username)
 ):
     # Vision目標データの取得 (Hubで管理)
-    latest_vision = session.exec(select(Vision).where(Vision.user_id == user_id).order_by(Vision.recorded_at.desc())).first()
+    latest_vision = session.exec(select(Vision).where(Vision.user_id == user_id, Vision.is_active == True).order_by(Vision.recorded_at.desc())).first()
 
-    # --- 1. 時間の経過（ベース進捗）の動的計算 ---
-    if latest_vision and latest_vision.start_date and latest_vision.target_date:
-        START_DATE = latest_vision.start_date
-        TARGET_DATE = latest_vision.target_date
-    else:
-        START_DATE = datetime(2024, 4, 1)
-        TARGET_DATE = datetime(2028, 4, 1)
-    
+    # もしis_activeなビジョンがない場合、古いものでも取得
+    if not latest_vision:
+        latest_vision = session.exec(select(Vision).where(Vision.user_id == user_id).order_by(Vision.recorded_at.desc())).first()
+
     now = datetime.now()
-    total_sec = (TARGET_DATE - START_DATE).total_seconds()
+
+    # 1. 期間パラメータに応じた日付の設定
+    if period == "year":
+        start_dt = datetime(now.year, 1, 1, 0, 0, 0)
+        end_dt = datetime(now.year, 12, 31, 23, 59, 59)
+        pomodoro_multiplier = 0.05
+        task_multiplier = 0.5
+    elif period == "month":
+        start_dt = datetime(now.year, now.month, 1, 0, 0, 0)
+        if now.month == 12:
+            end_dt = datetime(now.year + 1, 1, 1, 0, 0, 0) - timedelta(seconds=1)
+        else:
+            end_dt = datetime(now.year, now.month + 1, 1, 0, 0, 0) - timedelta(seconds=1)
+        pomodoro_multiplier = 0.5
+        task_multiplier = 5.0
+    elif period == "week":
+        today_date = now.date()
+        start_of_week = today_date - timedelta(days=today_date.weekday())  # 月曜日
+        start_dt = datetime(start_of_week.year, start_of_week.month, start_of_week.day, 0, 0, 0)
+        end_dt = start_dt + timedelta(days=7) - timedelta(seconds=1)       # 日曜日末尾
+        pomodoro_multiplier = 2.0
+        task_multiplier = 10.0
+    else:  # "all" もしくはデフォルト
+        if latest_vision and latest_vision.start_date and latest_vision.target_date:
+            start_dt = latest_vision.start_date
+            end_dt = latest_vision.target_date
+        else:
+            start_dt = datetime(2024, 4, 1, 0, 0, 0)
+            end_dt = datetime(2028, 4, 1, 0, 0, 0)
+        pomodoro_multiplier = 0.01
+        task_multiplier = 0.1
+
+    # 時間経過（ベース進捗）の計算
+    total_sec = (end_dt - start_dt).total_seconds()
     if total_sec > 0:
-        elapsed_sec = (now - START_DATE).total_seconds()
+        elapsed_sec = (now - start_dt).total_seconds()
         theoretical_progress = max(0.0, min((elapsed_sec / total_sec) * 100, 100.0))
     else:
         theoretical_progress = 100.0
 
-    remaining_days = max(0, (TARGET_DATE - now).days)
+    remaining_days = max(0, (end_dt - now).days)
 
     # 2. 各個別スポークから最新のログデータを「並行」且つ「単一クライアント」で非同期取得
     async with httpx.AsyncClient() as client:
@@ -191,11 +255,12 @@ async def get_dashboard_summary(
             fetch_latest_pdca(client),
             fetch_latest_insight(client),
             fetch_latest_finance(client),
-            fetch_spoke_calendar_events(client, START_DATE.strftime("%Y-%m-%d")),
-            fetch_total_pomodoros(client, START_DATE.strftime("%Y-%m-%d")),
+            fetch_spoke_calendar_events(client, start_dt.strftime("%Y-%m-%d"), end_dt.strftime("%Y-%m-%d")),
+            fetch_total_pomodoros(client, start_dt.strftime("%Y-%m-%d")),
             fetch_recent_finance(client, days=3),
             fetch_recent_thoughts(client, days=3),
-            fetch_kakeibo_summary(client)
+            fetch_kakeibo_summary(client, base_defense_balance),
+            fetch_routines(client)
         ]
         
         # asyncio.gatherで並行実行
@@ -208,12 +273,22 @@ async def get_dashboard_summary(
             total_pomodoros,
             recent_finances,
             recent_thoughts,
-            kakeibo_summary
+            kakeibo_summary,
+            routines
         ) = await asyncio.gather(*tasks)
 
-    # --- 3. Spoke Calendar API経由でのイベント取得・進捗計算 ---
+    # 3. イベント取得・進捗計算
     completed_tasks = sum(1 for e in calendar_events if e.get("is_completed", False))
-    task_progress = completed_tasks * 0.001
+    task_progress = completed_tasks * task_multiplier
+    bonus_progress = total_pomodoros * pomodoro_multiplier
+
+    # ルーティンの全達成ボーナス (+5.0%)
+    routine_bonus = 0.0
+    if routines and all(r.get("is_completed_today", False) for r in routines):
+        routine_bonus = 5.0
+
+    actual_progress = theoretical_progress + bonus_progress + task_progress + routine_bonus
+    delta = actual_progress - theoretical_progress
 
     latest_event_title = "未達成"
     if calendar_events:
@@ -221,14 +296,7 @@ async def get_dashboard_summary(
         if sorted_events:
             latest_event_title = sorted_events[0].get("title", "未達成")
 
-    # 自己超越（PDCAポモドーロ総数の集計）によるボーナス進捗
-    # 1ポモドーロ完了あたり 0.01% 進捗率アップ
-    bonus_progress = total_pomodoros * 0.01
-
-    actual_progress = theoretical_progress + bonus_progress + task_progress
-    delta = actual_progress - theoretical_progress
-
-    # --- 4. 脳バフ状態の計算 ---
+    # 4. 脳バフ状態の計算
     brain_buff = False
     if latest_health:
         sleep_hours = latest_health.get("sleep_hours", 0.0)
@@ -240,13 +308,11 @@ async def get_dashboard_summary(
             meal_quality == "clean"
         )
 
-    # --- 5. 5つの力・防衛認知デバッグアラートの相関チェック ---
+    # 5. 5つの力・防衛認知デバッグアラートの相関チェック
     debug_alert = None
-    # 直近3日間のノイズ支出を合計
     recent_noise_sum = sum(f.get("noise_expense", 0) for f in recent_finances)
 
     if recent_noise_sum >= 2000:
-        # 同時期の思考整理（thoughts_logs）から焦りやストレス等の記述を検索
         stress_keywords = ["焦", "不安", "ストレス", "他人", "比較", "疲", "しんどい", "眠れない"]
         has_stress_log = any(
             any(kw in t.get("content", "") for kw in stress_keywords) for t in recent_thoughts
@@ -254,7 +320,7 @@ async def get_dashboard_summary(
         if has_stress_log:
             debug_alert = "すこんぶさん、お金を『貯める力』にバグが発生中だよ。睡眠不足から脳内ノイズにジャックされてノイズ食や無駄遣いが増えている形跡があるから、今日はLaFerrariの速度を一度緩めて早く寝よう！"
 
-    # --- 6. AIへのコンテキスト文字列の生成 ---
+    # 6. AIへのコンテキスト文字列の生成
     context = f"""
     - 健康睡眠時間: {latest_health.get('sleep_hours') if latest_health else "未入力"}
     - 食事クオリティ: {latest_health.get('meal_quality') if latest_health else "未入力"}
@@ -265,7 +331,7 @@ async def get_dashboard_summary(
     """
     past_learning = latest_insight.get('content') if latest_insight else "特になし"
 
-    ai_mission = await ask_strategy_ai(context, delta, past_learning)
+    ai_mission = await ask_strategy_ai(context, delta, past_learning, username)
 
     return {
         "success": True,
@@ -283,3 +349,37 @@ async def get_dashboard_summary(
             "debug_alert": debug_alert
         }
     }
+
+@router.get("/summary/db-stats")
+async def get_db_stats(session: Session = Depends(get_session), user_id: int = Depends(get_current_user_id)):
+    try:
+        kakeibo_count = session.exec(select(func.count(KakeiboTransaction.id))).one()
+        health_count = session.exec(select(func.count(LifeStatusLog.id))).one()
+        study_count = session.exec(select(func.count(StudyPDCALog.id))).one()
+        vision_count = session.exec(select(func.count(Vision.id)).where(Vision.user_id == user_id)).one()
+        thought_count = session.exec(select(func.count(ThoughtsLog.id))).one()
+        
+        return {
+            "success": True,
+            "stats": {
+                "kakeibo": kakeibo_count,
+                "health": health_count,
+                "study": study_count,
+                "vision": vision_count,
+                "thought": thought_count,
+                "total": kakeibo_count + health_count + study_count + vision_count + thought_count
+            }
+        }
+    except Exception as e:
+        print(f"Error fetching DB stats: {e}")
+        return {
+            "success": False,
+            "stats": {
+                "kakeibo": 0,
+                "health": 0,
+                "study": 0,
+                "vision": 0,
+                "thought": 0,
+                "total": 0
+            }
+        }

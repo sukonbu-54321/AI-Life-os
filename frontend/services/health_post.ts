@@ -3,7 +3,7 @@ export type HealthInput = {
   good: boolean;
   bad: boolean;
   note: string | null;
-  sleep_score?: number | null;
+  sleep_hours?: number | null;
   sleep_note?: string | null;
   morning_activity?: string | null;
 };

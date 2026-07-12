@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Request
+from fastapi.responses import RedirectResponse
 from sqlmodel import Session, select
 from database import get_session
 from models import Health, HealthCreate, LifeStatusLog, LifeStatusLogCreate
@@ -6,6 +7,8 @@ from services.health_service import generate_action_recommendation
 from pydantic import BaseModel
 from datetime import date, datetime
 import base64
+import uuid
+import os
 from typing import Optional
 
 router = APIRouter()
@@ -46,7 +49,7 @@ async def record_health(health_data: HealthCreate, session: Session = Depends(ge
         db_status = session.exec(stmt).first()
         
         # 睡眠時間の自動抽出・マッピング
-        sleep_h = float(health_data.sleep_score / 10) if (health_data.sleep_score is not None) else 7.0
+        sleep_h = health_data.sleep_hours if (health_data.sleep_hours is not None) else 7.0
         
         if db_status:
             db_status.sleep_hours = sleep_h
@@ -73,7 +76,7 @@ async def record_health(health_data: HealthCreate, session: Session = Depends(ge
                 "good": db_health.good,
                 "bad": db_health.bad,
                 "note": db_health.note,
-                "sleep_score": db_health.sleep_score,
+                "sleep_hours": db_health.sleep_hours,
                 "sleep_note": db_health.sleep_note,
                 "morning_activity": db_health.morning_activity,
                 "recorded_at": db_health.recorded_at.isoformat() if db_health.recorded_at else None,
@@ -93,24 +96,51 @@ class LifeStatusLogUpload(BaseModel):
     water_intake: float
     exercise_minutes: int
     meal_quality: str
-    daily_image: Optional[str] = None  # Base64文字列を受け取る
+    daily_image: Optional[str] = None  # URL string
 
-# 新規追加: 1日1行健康ログのUpsertエンドポイント (リサイズされた画像バイナリ保存対応)
+# 画像ファイル保存用ディレクトリ設定 (backend/static/uploads)
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+UPLOAD_DIR = os.path.join(BASE_DIR, "static", "uploads")
+os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+@router.post("/status/upload-image")
+async def upload_status_image(request: Request, file: UploadFile = File(...)):
+    try:
+        # Read file contents to validate size
+        contents = await file.read()
+        if len(contents) > 150 * 1024:
+            raise HTTPException(
+                status_code=400, 
+                detail="画像のファイルサイズは150KB以下に制限されています。"
+            )
+        
+        # Validate format
+        ext = os.path.splitext(file.filename)[1]
+        if ext.lower() not in [".jpg", ".jpeg", ".png", ".webp", ".gif"]:
+            raise HTTPException(
+                status_code=400,
+                detail="許可されていない画像形式です。"
+            )
+        
+        filename = f"{uuid.uuid4().hex}{ext}"
+        filepath = os.path.join(UPLOAD_DIR, filename)
+        
+        with open(filepath, "wb") as f:
+            f.write(contents)
+            
+        base_url = str(request.base_url).rstrip('/')
+        url = f"{base_url}/static/uploads/{filename}"
+        return {"success": True, "image_url": url}
+    except HTTPException as he:
+        raise he
+    except Exception as e:
+        print(f"Image Upload Error: {e}")
+        raise HTTPException(status_code=500, detail="画像のアップロードに失敗しました。")
+
+# 新規追加: 1日1行健康ログのUpsertエンドポイント (URL保存対応)
 @router.post("/status", status_code=status.HTTP_201_CREATED)
 async def upsert_life_status(data: LifeStatusLogUpload, session: Session = Depends(get_session)):
     try:
-        # 画像のBase64デコード
-        image_bytes = None
-        if data.daily_image:
-            b64_str = data.daily_image
-            if "," in b64_str:
-                b64_str = b64_str.split(",")[1]
-            image_bytes = base64.b64decode(b64_str)
-            
-            # 容量チェック（150KB制限のバリデーション）
-            if len(image_bytes) > 150 * 1024:
-                raise HTTPException(status_code=400, detail="画像のファイルサイズは150KB以下に制限されています。")
-
         stmt = select(LifeStatusLog).where(
             LifeStatusLog.user_id == data.user_id,
             LifeStatusLog.date == data.date
@@ -122,10 +152,8 @@ async def upsert_life_status(data: LifeStatusLogUpload, session: Session = Depen
             db_status.water_intake = data.water_intake
             db_status.exercise_minutes = data.exercise_minutes
             db_status.meal_quality = data.meal_quality
-            if image_bytes is not None:
-                # 1日1回制限に則り、画像がない場合のみ設定、または上書きを許可するか判定
-                # 仕様書に沿って、毎日1枚のみアップロード・更新を許可
-                db_status.daily_image = image_bytes
+            if data.daily_image is not None:
+                db_status.daily_image = data.daily_image
             session.add(db_status)
         else:
             db_status = LifeStatusLog(
@@ -135,7 +163,7 @@ async def upsert_life_status(data: LifeStatusLogUpload, session: Session = Depen
                 water_intake=data.water_intake,
                 exercise_minutes=data.exercise_minutes,
                 meal_quality=data.meal_quality,
-                daily_image=image_bytes
+                daily_image=data.daily_image
             )
             session.add(db_status)
 
@@ -169,12 +197,11 @@ async def upsert_life_status(data: LifeStatusLogUpload, session: Session = Depen
         print(f"LifeStatus Upsert Error: {e}")
         raise HTTPException(status_code=500, detail=f"ライフログの保存に失敗しました。詳細: {str(e)}")
 
-# 画像バイナリデータの読み込みエンドポイント（フロントエンドでの描画用）
+# 画像バイナリデータの読み込みエンドポイント（リダイレクト対応）
 @router.get("/status/image/{log_id}")
 async def get_daily_image(log_id: int, session: Session = Depends(get_session)):
     db_status = session.get(LifeStatusLog, log_id)
     if not db_status or not db_status.daily_image:
         raise HTTPException(status_code=404, detail="Image not found")
         
-    from fastapi.responses import Response
-    return Response(content=db_status.daily_image, media_type="image/jpeg")
+    return RedirectResponse(url=db_status.daily_image)

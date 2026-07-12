@@ -2,7 +2,7 @@
 from dotenv import  load_dotenv
 load_dotenv()
 from fastapi import FastAPI
-from routers import health, vision, summary, self_investment, insight, kakeibo, thought
+from routers import health, vision, summary, self_investment, insight, kakeibo, thought, command, auth
 from database import create_db_and_tables
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
@@ -18,6 +18,14 @@ app = FastAPI(
     title="AI Life-OS API",
     lifespan=lifespan
     )
+
+from fastapi.staticfiles import StaticFiles
+import os
+
+# Create static/uploads directory on startup if it doesn't exist
+static_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+os.makedirs(os.path.join(static_dir, "uploads"), exist_ok=True)
+app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
 # --- ★ここからCORS設定を追加 ---
 import os
@@ -48,6 +56,8 @@ app.include_router(self_investment.router, prefix="/api/v1")
 app.include_router(insight.router, prefix="/api/v1")
 app.include_router(kakeibo.router, prefix="/api/v1")
 app.include_router(thought.router, prefix="/api/v1")
+app.include_router(command.router, prefix="/api/v1")
+app.include_router(auth.router, prefix="/api/v1")
 
 
 @app.get("/")
