@@ -24,8 +24,23 @@ else:
     )
 
 def create_db_and_tables():
-    SQLModel.metadata.create_all(engine)
-    migrate_database()
+    import time
+    max_retries = int(os.getenv("DB_CONNECT_RETRIES", "5"))
+    retry_delay = float(os.getenv("DB_CONNECT_RETRY_DELAY", "2.0"))
+    backoff_factor = float(os.getenv("DB_CONNECT_BACKOFF_FACTOR", "2.0"))
+
+    for attempt in range(1, max_retries + 1):
+        try:
+            SQLModel.metadata.create_all(engine)
+            migrate_database()
+            break
+        except Exception as e:
+            if attempt == max_retries:
+                print(f"Database connection failed after {max_retries} attempts: {e}")
+                raise e
+            print(f"Database connection attempt {attempt} failed. Retrying in {retry_delay}s... Error: {e}")
+            time.sleep(retry_delay)
+            retry_delay *= backoff_factor
 
 def migrate_database():
     from sqlalchemy import inspect, text
@@ -44,9 +59,32 @@ def migrate_database():
                 if 'morning_activity' not in columns:
                     conn.execute(text("ALTER TABLE health ADD COLUMN morning_activity VARCHAR"))
                     modified = True
+                if 'sleep_hours' not in columns:
+                    conn.execute(text("ALTER TABLE health ADD COLUMN sleep_hours FLOAT"))
+                    modified = True
                 if modified:
                     conn.commit()
                     print("health テーブルのスキーマ移行が正常に完了しました。")
+
+        # Clean up '(自動記録)' and '（自動記録）' suffixes from fixed costs and transactions
+        for table in ['kakeibofixedcost', 'kakeibotransaction']:
+            if table in inspector.get_table_names():
+                with engine.connect() as conn:
+                    conn.execute(text(f"UPDATE {table} SET note = REPLACE(note, '（自動記録）', '')"))
+                    conn.execute(text(f"UPDATE {table} SET note = REPLACE(note, '(自動記録)', '')"))
+                    conn.execute(text(f"UPDATE {table} SET note = TRIM(note)"))
+                    conn.commit()
+        
+        if 'vision' in inspector.get_table_names():
+            columns = [col['name'] for col in inspector.get_columns('vision')]
+            with engine.connect() as conn:
+                modified = False
+                if 'is_active' not in columns:
+                    conn.execute(text("ALTER TABLE vision ADD COLUMN is_active BOOLEAN DEFAULT TRUE"))
+                    modified = True
+                if modified:
+                    conn.commit()
+                    print("vision テーブルのスキーマ移行が正常に完了しました。")
     except Exception as e:
         print(f"スキーマ移行警告: {e}")
 

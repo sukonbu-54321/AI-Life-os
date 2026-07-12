@@ -24,6 +24,7 @@ export interface SummaryData {
     good: boolean;
     bad: boolean;
     note: string | null;
+    sleep_hours?: number | null;
     sleep_score?: number | null;
     sleep_note?: string | null;
     morning_activity?: string | null;
@@ -64,10 +65,19 @@ export interface SummaryResponse {
   error?: string | null;
 }
 
-export async function fetchSummary(): Promise<SummaryResponse> {
+export async function fetchSummary(period: string = "all", baseDefenseBalance = 54000): Promise<SummaryResponse> {
   try {
     const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000";
-    const response = await fetch(`${apiBaseUrl}/api/v1/summary`);
+    const headers: HeadersInit = { "Content-Type": "application/json" };
+    if (typeof window !== 'undefined') {
+      const token = localStorage.getItem('my_life_os_token');
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+    }
+    const response = await fetch(`${apiBaseUrl}/api/v1/summary?period=${period}&base_defense_balance=${baseDefenseBalance}`, {
+      headers
+    });
     if (!response.ok) throw new Error(`Summary取得失敗`);
     return await response.json();
   } catch (error) {
@@ -87,6 +97,40 @@ export async function fetchSummary(): Promise<SummaryResponse> {
         the_one_thing: "サーバー未起動"
       },
       error: String(error)
+    };
+  }
+}
+
+export interface DBStatsResponse {
+  success: boolean;
+  stats: {
+    kakeibo: number;
+    health: number;
+    study: number;
+    vision: number;
+    thought: number;
+    total: number;
+  };
+}
+
+export async function fetchDBStats(): Promise<DBStatsResponse> {
+  try {
+    const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000";
+    const headers: HeadersInit = { "Content-Type": "application/json" };
+    if (typeof window !== 'undefined') {
+      const token = localStorage.getItem('my_life_os_token');
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+    }
+    const response = await fetch(`${apiBaseUrl}/api/v1/summary/db-stats`, { headers });
+    if (!response.ok) throw new Error("DB stats fetch failed");
+    return await response.json();
+  } catch (error) {
+    console.error("DB保存回数の取得に失敗しました", error);
+    return {
+      success: false,
+      stats: { kakeibo: 0, health: 0, study: 0, vision: 0, thought: 0, total: 0 }
     };
   }
 }

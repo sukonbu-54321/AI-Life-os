@@ -46,7 +46,7 @@ def test_health_morning_activity_linkage(client, session):
         "good": False,
         "bad": False,
         "note": None,
-        "sleep_score": 85,
+        "sleep_hours": 8.5,
         "sleep_note": "Nellマットレス最高！",
         "morning_activity": "朝のジムで筋トレ"
     }
@@ -55,7 +55,7 @@ def test_health_morning_activity_linkage(client, session):
     assert response.status_code == 200
     res_data = response.json()
     assert res_data["success"] is True
-    assert res_data["data"]["sleep_score"] == 85
+    assert res_data["data"]["sleep_hours"] == 8.5
     assert res_data["data"]["morning_activity"] == "朝のジムで筋トレ"
     assert "recommendation" in res_data["data"]
 

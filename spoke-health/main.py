@@ -15,6 +15,14 @@ app = FastAPI(
     lifespan=lifespan
 )
 
+from fastapi.staticfiles import StaticFiles
+import os
+
+# Create static/uploads directory on startup if it doesn't exist
+static_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+os.makedirs(os.path.join(static_dir, "uploads"), exist_ok=True)
+app.mount("/static", StaticFiles(directory=static_dir), name="static")
+
 # CORS設定（Next.jsフロントエンドからのアクセスを許可）
 import os
 

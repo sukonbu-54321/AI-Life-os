@@ -12,7 +12,7 @@ from typing import Optional, List
 router = APIRouter(prefix="/kakeibo", tags=["Kakeibo"])
 
 @router.get("/summary")
-async def get_kakeibo_summary(session: Session = Depends(get_session)):
+async def get_kakeibo_summary(base_defense_balance: int = 54000, session: Session = Depends(get_session)):
     try:
         now = datetime.now()
         current_month_str = now.strftime("%Y-%m")
@@ -38,23 +38,28 @@ async def get_kakeibo_summary(session: Session = Depends(get_session)):
         
         if not active_fixed_costs:
             default_fixed = [
-                KakeiboFixedCost(amount=65000, category="固定費", note="家賃（自動記録）", day_of_month=25),
-                KakeiboFixedCost(amount=5000, category="固定費", note="通信費（自動記録）", day_of_month=1)
+                KakeiboFixedCost(amount=65000, category="固定費", note="家賃", day_of_month=25),
+                KakeiboFixedCost(amount=5000, category="固定費", note="通信費", day_of_month=1)
             ]
             for df in default_fixed:
                 session.add(df)
             session.commit()
             active_fixed_costs = default_fixed
-
+ 
         for fc in active_fixed_costs:
-            existing_tx_stmt = select(KakeiboTransaction).where(
-                KakeiboTransaction.is_fixed_cost == True,
+            existing_txs_stmt = select(KakeiboTransaction).where(
                 KakeiboTransaction.note == fc.note,
                 KakeiboTransaction.recorded_at >= start_of_month,
                 KakeiboTransaction.recorded_at < end_of_month
             )
-            existing_tx = session.exec(existing_tx_stmt).first()
-            if not existing_tx:
+            existing_txs = session.exec(existing_txs_stmt).all()
+            
+            # 同じ項目名なら既存のものをなくし、登録したもののみ残す
+            if len(existing_txs) != 1 or existing_txs[0].amount != fc.amount or not existing_txs[0].is_fixed_cost:
+                for tx in existing_txs:
+                    session.delete(tx)
+                session.commit() # 削除を即座に反映
+                
                 recorded_date = datetime(now.year, now.month, min(fc.day_of_month, calendar.monthrange(now.year, now.month)[1]))
                 new_tx = KakeiboTransaction(
                     amount=fc.amount,
@@ -66,7 +71,7 @@ async def get_kakeibo_summary(session: Session = Depends(get_session)):
                 session.add(new_tx)
         
         session.commit()
-
+ 
         tx_stmt = select(func.sum(KakeiboTransaction.amount)).where(
             KakeiboTransaction.recorded_at >= start_of_month,
             KakeiboTransaction.recorded_at < end_of_month
@@ -82,7 +87,7 @@ async def get_kakeibo_summary(session: Session = Depends(get_session)):
         
         sum_income = session.exec(select(func.sum(FiveAssetsLog.side_income))).one() or 0
         sum_noise = session.exec(select(func.sum(FiveAssetsLog.noise_expense))).one() or 0
-        free_defense_balance = 54000 + sum_income - sum_noise
+        free_defense_balance = base_defense_balance + sum_income - sum_noise
         
         # 改ざん防止のための生存期間 (Survival Runway) のバックエンド計算移行 (最低コスト: 10,000円)
         monthly_cost = total_spent if total_spent >= 10000 else 10000
@@ -234,3 +239,65 @@ async def get_finance_history(limit: int = 50, session: Session = Depends(get_se
     except Exception as e:
         print(f"Get Finance History Error: {e}")
         raise HTTPException(status_code=500, detail="資産ログ履歴の取得に失敗しました。")
+
+@router.delete("/transaction/{id}")
+async def delete_transaction(id: int, session: Session = Depends(get_session)):
+    try:
+        tx = session.get(KakeiboTransaction, id)
+        if not tx:
+            raise HTTPException(status_code=404, detail="取引が見つかりません。")
+        
+        # 資産ログの調整
+        today = date.today()
+        stmt = select(FiveAssetsLog).where(FiveAssetsLog.user_id == "1", FiveAssetsLog.date == today)
+        db_finance = session.exec(stmt).first()
+        if db_finance:
+            if tx.category == "自己投資":
+                db_finance.investment_amount = max(0, db_finance.investment_amount - tx.amount)
+            elif tx.category in ["食費", "交際費", "その他"] and not tx.is_fixed_cost:
+                db_finance.noise_expense = max(0, db_finance.noise_expense - tx.amount)
+            session.add(db_finance)
+
+        session.delete(tx)
+        session.commit()
+        return {"success": True, "message": "取引を削除しました。"}
+    except HTTPException as he:
+        raise he
+    except Exception as e:
+        session.rollback()
+        print(f"Transaction Delete Error: {e}")
+        raise HTTPException(status_code=500, detail="取引の削除に失敗しました。")
+
+@router.delete("/fixed-cost/{id}")
+async def delete_fixed_cost(id: int, session: Session = Depends(get_session)):
+    try:
+        fc = session.get(KakeiboFixedCost, id)
+        if not fc:
+            raise HTTPException(status_code=404, detail="固定費設定が見つかりません。")
+        
+        # 当月の自動記録取引も削除
+        now = datetime.now()
+        start_of_month = datetime(now.year, now.month, 1)
+        if now.month == 12:
+            end_of_month = datetime(now.year + 1, 1, 1)
+        else:
+            end_of_month = datetime(now.year, now.month + 1, 1)
+            
+        existing_txs = session.exec(select(KakeiboTransaction).where(
+            KakeiboTransaction.note == fc.note,
+            KakeiboTransaction.is_fixed_cost == True,
+            KakeiboTransaction.recorded_at >= start_of_month,
+            KakeiboTransaction.recorded_at < end_of_month
+        )).all()
+        for tx in existing_txs:
+            session.delete(tx)
+
+        session.delete(fc)
+        session.commit()
+        return {"success": True, "message": "固定費設定を削除しました。"}
+    except HTTPException as he:
+        raise he
+    except Exception as e:
+        session.rollback()
+        print(f"Fixed Cost Delete Error: {e}")
+        raise HTTPException(status_code=500, detail="固定費設定の削除に失敗しました。")

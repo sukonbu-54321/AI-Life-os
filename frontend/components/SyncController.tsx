@@ -15,9 +15,10 @@ export default function SyncController({ onSyncComplete }: SyncControllerProps) 
   useEffect(() => {
     let active = true;
 
-    const loadData = () => {
+    const loadData = async () => {
       if (active) {
-        setPendingLogs(pendingSyncService.getPendingLogs());
+        const logs = await pendingSyncService.getPendingLogs();
+        setPendingLogs(logs);
       }
     };
 
@@ -57,14 +58,15 @@ export default function SyncController({ onSyncComplete }: SyncControllerProps) 
       alert('同期エラー: バックエンドとの接続を確認してください。');
     } finally {
       setSyncing(false);
-      setPendingLogs(pendingSyncService.getPendingLogs());
+      const logs = await pendingSyncService.getPendingLogs();
+      setPendingLogs(logs);
     }
   };
 
-  const handleClear = () => {
+  const handleClear = async () => {
     if (pendingLogs.length === 0) return;
     if (confirm('ローカルに一時保存されているすべての未送信ログを消去しますか？（元に戻せません）')) {
-      pendingSyncService.clearPendingLogs();
+      await pendingSyncService.clearPendingLogs();
       setStatusMessage('未送信ログを消去しました。');
     }
   };

@@ -35,13 +35,39 @@ export default function KakeiboPage() {
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState({ type: '', text: '' });
 
+  // 初期資金・想定収入設定用
+  const [baseDefense, setBaseDefense] = useState(54000);
+  const [showSetupModal, setShowSetupModal] = useState(false);
+  const [showEditSettingsModal, setShowEditSettingsModal] = useState(false);
+  const [inputDefenseFunds, setInputDefenseFunds] = useState('54000');
+  const [inputMonthlyIncome, setInputMonthlyIncome] = useState('100000');
+
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const setupDone = localStorage.getItem('my_life_os_setup_done');
+      const savedBase = localStorage.getItem('my_life_os_base_defense');
+      if (savedBase) {
+        setBaseDefense(Number(savedBase));
+        setInputDefenseFunds(savedBase);
+      }
+      if (setupDone !== 'true') {
+        setShowSetupModal(true);
+      }
+    }
     loadData();
   }, []);
 
   async function loadData() {
     try {
-      const sumRes = await kakeiboService.fetchSummary();
+      let savedBase = 54000;
+      if (typeof window !== 'undefined') {
+        const localBase = localStorage.getItem('my_life_os_base_defense');
+        if (localBase) {
+          savedBase = Number(localBase);
+          setBaseDefense(savedBase);
+        }
+      }
+      const sumRes = await kakeiboService.fetchSummary(savedBase);
       if (sumRes.success) setSummary(sumRes.data);
 
       const txsRes = await kakeiboService.fetchTransactions();
@@ -83,6 +109,22 @@ export default function KakeiboPage() {
     }
   }
 
+  // 取引削除
+  async function handleDeleteTransaction(id: number) {
+    if (!window.confirm('この取引明細を削除しますか？当日の財務ログへの自動調整も行われます。')) return;
+    setLoading(true);
+    setMsg({ type: '', text: '' });
+    try {
+      await kakeiboService.deleteTransaction(id);
+      setMsg({ type: 'success', text: '取引明細を削除しました。' });
+      loadData();
+    } catch {
+      setMsg({ type: 'error', text: '取引の削除に失敗しました。' });
+    } finally {
+      setLoading(false);
+    }
+  }
+
   // 固定費追加
   async function handleAddFixedCost(e: React.FormEvent) {
     e.preventDefault();
@@ -104,6 +146,75 @@ export default function KakeiboPage() {
       loadData();
     } catch {
       setMsg({ type: 'error', text: '固定費の保存に失敗しました。' });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // 固定費削除
+  async function handleDeleteFixedCost(id: number) {
+    if (!window.confirm('この固定費設定を削除しますか？当月の自動記録取引も合わせて削除されます。')) return;
+    setLoading(true);
+    setMsg({ type: '', text: '' });
+    try {
+      await kakeiboService.deleteFixedCost(id);
+      setMsg({ type: 'success', text: '固定費設定を削除しました。' });
+      loadData();
+    } catch {
+      setMsg({ type: 'error', text: '固定費設定の削除に失敗しました。' });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // 初期設定登録
+  async function handleSetupSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const defense = Number(inputDefenseFunds);
+    const income = Number(inputMonthlyIncome);
+    if (isNaN(defense) || defense < 0 || isNaN(income) || income <= 0) return;
+    setLoading(true);
+    setMsg({ type: '', text: '' });
+    try {
+      const currentMonthStr = new Date().toISOString().split('T')[0].substring(0, 7);
+      await kakeiboService.postBudget({
+        amount: income,
+        month: currentMonthStr
+      });
+      localStorage.setItem('my_life_os_base_defense', String(defense));
+      localStorage.setItem('my_life_os_setup_done', 'true');
+      setBaseDefense(defense);
+      setShowSetupModal(false);
+      setMsg({ type: 'success', text: '初期設定が完了しました！' });
+      loadData();
+    } catch {
+      setMsg({ type: 'error', text: '初期設定の保存に失敗しました。' });
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  // 設定更新
+  async function handleEditSettingsSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const defense = Number(inputDefenseFunds);
+    const income = Number(inputMonthlyIncome);
+    if (isNaN(defense) || defense < 0 || isNaN(income) || income <= 0) return;
+    setLoading(true);
+    setMsg({ type: '', text: '' });
+    try {
+      const currentMonthStr = new Date().toISOString().split('T')[0].substring(0, 7);
+      await kakeiboService.postBudget({
+        amount: income,
+        month: currentMonthStr
+      });
+      localStorage.setItem('my_life_os_base_defense', String(defense));
+      setBaseDefense(defense);
+      setShowEditSettingsModal(false);
+      setMsg({ type: 'success', text: '設定を更新しました。' });
+      loadData();
+    } catch {
+      setMsg({ type: 'error', text: '設定の保存に失敗しました。' });
     } finally {
       setLoading(false);
     }
@@ -168,7 +279,19 @@ export default function KakeiboPage() {
         {/* 自由防衛費残高 */}
         <div className="bg-slate-900/70 border border-white/10 p-6 rounded-2xl relative shadow-2xl overflow-hidden">
           <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/10 rounded-full blur-2xl"></div>
-          <h2 className="text-xs font-extrabold text-emerald-400 uppercase tracking-widest mb-3">Free Defense Balance</h2>
+          <div className="flex justify-between items-start mb-3">
+            <h2 className="text-xs font-extrabold text-emerald-400 uppercase tracking-widest">自由防衛費残高</h2>
+            <button
+              onClick={() => {
+                setInputDefenseFunds(String(baseDefense));
+                setInputMonthlyIncome(String(summary.monthly_budget || 100000));
+                setShowEditSettingsModal(true);
+              }}
+              className="text-slate-400 hover:text-white text-xs border border-white/10 bg-white/5 hover:bg-white/15 px-2 py-0.5 rounded font-semibold transition-all"
+            >
+              ⚙️ 設定変更
+            </button>
+          </div>
           <span className="text-4xl font-black font-mono tracking-tight text-white">
             ￥{summary.free_defense_balance?.toLocaleString()}
           </span>
@@ -179,7 +302,7 @@ export default function KakeiboPage() {
 
         {/* 月次予算の進捗状況 */}
         <div className="bg-slate-900/70 border border-white/10 p-6 rounded-2xl relative shadow-2xl overflow-hidden">
-          <h2 className="text-xs font-extrabold text-slate-400 uppercase tracking-widest mb-3">Monthly Budget</h2>
+          <h2 className="text-xs font-extrabold text-slate-400 uppercase tracking-widest mb-3">今月の生活費予算</h2>
           <div className="flex justify-between items-baseline mb-2">
             <span className="text-xl font-bold font-mono">￥{summary.total_spent?.toLocaleString()} / ￥{summary.monthly_budget?.toLocaleString()}</span>
             <span className={`text-xs px-2 py-0.5 rounded font-bold ${summary.status === '順調！' ? 'bg-green-500/20 text-green-300' : 'bg-amber-500/20 text-amber-300'}`}>
@@ -199,7 +322,7 @@ export default function KakeiboPage() {
 
         {/* FIREペースメーター */}
         <div className="bg-slate-900/70 border border-white/10 p-6 rounded-2xl relative shadow-2xl overflow-hidden">
-          <h2 className="text-xs font-extrabold text-teal-400 uppercase tracking-widest mb-3">FIRE Pace / Runway</h2>
+          <h2 className="text-xs font-extrabold text-teal-400 uppercase tracking-widest mb-3">生存期間・FIREペース</h2>
           <span className="text-4xl font-black font-mono tracking-tight text-white">
             {survivalMonths} <span className="text-xs font-normal text-slate-400">ヶ月</span>
           </span>
@@ -363,7 +486,16 @@ export default function KakeiboPage() {
                     <p className="font-bold text-white">{fc.note}</p>
                     <p className="text-[10px] text-slate-500">毎月 {fc.day_of_month} 日自動記録</p>
                   </div>
-                  <span className="font-bold text-emerald-400">￥{fc.amount.toLocaleString()}</span>
+                  <div className="flex items-center gap-3">
+                    <span className="font-bold text-emerald-400">￥{fc.amount.toLocaleString()}</span>
+                    <button
+                      onClick={() => handleDeleteFixedCost(fc.id)}
+                      className="text-red-400 hover:text-red-300 font-bold px-1.5 py-0.5 hover:bg-red-500/10 rounded transition-all"
+                      title="削除"
+                    >
+                      🗑️
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -401,9 +533,18 @@ export default function KakeiboPage() {
                       </div>
                       <p className="text-xs text-slate-300 font-medium">{tx.note || '詳細なし'}</p>
                     </div>
-                    <span className="font-bold text-sm text-slate-100 font-mono">
-                      ￥{tx.amount.toLocaleString()}
-                    </span>
+                    <div className="flex items-center gap-3">
+                      <span className="font-bold text-sm text-slate-100 font-mono">
+                        ￥{tx.amount.toLocaleString()}
+                      </span>
+                      <button
+                        onClick={() => handleDeleteTransaction(tx.id)}
+                        className="text-red-400 hover:text-red-300 font-bold px-2 py-1 hover:bg-red-500/10 rounded transition-all"
+                        title="削除"
+                      >
+                        🗑️
+                      </button>
+                    </div>
                   </div>
                 ))
               )}
@@ -447,6 +588,101 @@ export default function KakeiboPage() {
         </div>
 
       </main>
+
+      {/* 初期設定モーダル */}
+      {showSetupModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="bg-slate-900 border border-white/10 rounded-2xl p-6 max-w-md w-full shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <h2 className="text-lg font-black text-white mb-2 flex items-center gap-2">
+              ⚙️ 初期資金・想定収入設定
+            </h2>
+            <p className="text-xs text-slate-400 mb-4">
+              Life-OS を開始する前に、ベースとなる防衛資金と今月の想定収入を入力してください。
+            </p>
+            <form onSubmit={handleSetupSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1">初期防衛資金 (円)</label>
+                <input
+                  type="number"
+                  value={inputDefenseFunds}
+                  onChange={(e) => setInputDefenseFunds(e.target.value)}
+                  className="w-full bg-slate-950 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+                  placeholder="例: 54000"
+                  required
+                />
+                <p className="text-[10px] text-slate-500 mt-1">自己投資や無駄遣いの計算に使用するベース資金です。</p>
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1">今月の想定収入・予算 (円)</label>
+                <input
+                  type="number"
+                  value={inputMonthlyIncome}
+                  onChange={(e) => setInputMonthlyIncome(e.target.value)}
+                  className="w-full bg-slate-950 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+                  placeholder="例: 100000"
+                  required
+                />
+                <p className="text-[10px] text-slate-500 mt-1">今月の生活費用の想定予算枠です。</p>
+              </div>
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-3 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-slate-950 rounded-xl font-bold shadow-lg transition-all text-sm mt-2"
+              >
+                設定を確定してスタート
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 設定変更モーダル */}
+      {showEditSettingsModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+          <div className="bg-slate-900 border border-white/10 rounded-2xl p-6 max-w-md w-full shadow-2xl animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-lg font-black text-white flex items-center gap-2">
+                ⚙️ 設定の変更
+              </h2>
+              <button
+                onClick={() => setShowEditSettingsModal(false)}
+                className="text-slate-400 hover:text-white text-sm"
+              >
+                ✕
+              </button>
+            </div>
+            <form onSubmit={handleEditSettingsSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1">初期防衛資金 (円)</label>
+                <input
+                  type="number"
+                  value={inputDefenseFunds}
+                  onChange={(e) => setInputDefenseFunds(e.target.value)}
+                  className="w-full bg-slate-950 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+                  required
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-slate-300 mb-1">今月の想定収入・予算 (円)</label>
+                <input
+                  type="number"
+                  value={inputMonthlyIncome}
+                  onChange={(e) => setInputMonthlyIncome(e.target.value)}
+                  className="w-full bg-slate-950 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+                  required
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full py-3 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-slate-950 rounded-xl font-bold shadow-lg transition-all text-sm mt-2"
+              >
+                設定を更新する
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

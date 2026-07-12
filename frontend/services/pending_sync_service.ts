@@ -11,79 +11,144 @@ export interface PendingLog {
   timestamp: string;
 }
 
-const STORAGE_KEY = 'my_life_os_pending_logs';
+const DB_NAME = 'MyLifeOS_OfflineDB';
+const DB_VERSION = 1;
+const STORE_NAME = 'pending_logs';
+
+let isSyncing = false;
+let retryCount = 0;
+let retryTimeoutId: NodeJS.Timeout | null = null;
 
 function isBrowser(): boolean {
   return typeof window !== 'undefined';
 }
 
+function getDB(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    if (!isBrowser()) {
+      reject(new Error('IndexedDB is only available in the browser'));
+      return;
+    }
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
 export const pendingSyncService = {
-  getPendingLogs(): PendingLog[] {
+  async getPendingLogs(): Promise<PendingLog[]> {
     if (!isBrowser()) return [];
     try {
-      const data = localStorage.getItem(STORAGE_KEY);
-      return data ? JSON.parse(data) : [];
+      const db = await getDB();
+      return new Promise((resolve, reject) => {
+        const transaction = db.transaction(STORE_NAME, 'readonly');
+        const store = transaction.objectStore(STORE_NAME);
+        const request = store.getAll();
+        
+        request.onsuccess = () => resolve(request.result || []);
+        request.onerror = () => reject(request.error);
+      });
     } catch (e) {
-      console.error('Failed to load pending logs from localStorage', e);
+      console.error('Failed to load pending logs from IndexedDB', e);
       return [];
     }
   },
 
-  savePendingLogs(logs: PendingLog[]): void {
+  async addPendingLog(type: PendingLog['type'], payload: unknown): Promise<void> {
     if (!isBrowser()) return;
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(logs));
+      const db = await getDB();
+      const newLog: PendingLog = {
+        id: Math.random().toString(36).substring(2, 11),
+        type,
+        payload,
+        timestamp: new Date().toISOString(),
+      };
+      
+      await new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction(STORE_NAME, 'readwrite');
+        const store = transaction.objectStore(STORE_NAME);
+        store.put(newLog);
+        
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
+      });
+
+      window.dispatchEvent(new Event('pending-logs-updated'));
+      
+      // 非機能要件: データ追加時に自動同期トリガーを起動し、即座の反映を試みる
+      this.triggerAutoSync();
     } catch (e) {
-      console.error('Failed to save pending logs to localStorage', e);
+      console.error('Failed to add pending log to IndexedDB', e);
     }
   },
 
-  addPendingLog(type: PendingLog['type'], payload: unknown): void {
-    const logs = this.getPendingLogs();
-    const newLog: PendingLog = {
-      id: Math.random().toString(36).substring(2, 11),
-      type,
-      payload,
-      timestamp: new Date().toISOString(),
-    };
-    logs.push(newLog);
-    this.savePendingLogs(logs);
-    if (isBrowser()) {
-      window.dispatchEvent(new Event('pending-logs-updated'));
-    }
-  },
-
-  removePendingLog(id: string): void {
-    let logs = this.getPendingLogs();
-    logs = logs.filter(log => log.id !== id);
-    this.savePendingLogs(logs);
-    if (isBrowser()) {
-      window.dispatchEvent(new Event('pending-logs-updated'));
-    }
-  },
-
-  clearPendingLogs(): void {
+  async removePendingLog(id: string): Promise<void> {
     if (!isBrowser()) return;
     try {
-      localStorage.removeItem(STORAGE_KEY);
+      const db = await getDB();
+      await new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction(STORE_NAME, 'readwrite');
+        const store = transaction.objectStore(STORE_NAME);
+        store.delete(id);
+        
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
+      });
+
       window.dispatchEvent(new Event('pending-logs-updated'));
     } catch (e) {
-      console.error('Failed to clear pending logs', e);
+      console.error('Failed to remove pending log from IndexedDB', e);
+    }
+  },
+
+  async clearPendingLogs(): Promise<void> {
+    if (!isBrowser()) return;
+    try {
+      const db = await getDB();
+      await new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction(STORE_NAME, 'readwrite');
+        const store = transaction.objectStore(STORE_NAME);
+        store.clear();
+        
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
+      });
+
+      window.dispatchEvent(new Event('pending-logs-updated'));
+      
+      // リトライトラックのリセット
+      retryCount = 0;
+      if (retryTimeoutId) {
+        clearTimeout(retryTimeoutId);
+        retryTimeoutId = null;
+      }
+    } catch (e) {
+      console.error('Failed to clear pending logs from IndexedDB', e);
     }
   },
 
   async syncAllLogs(): Promise<{ success: boolean; syncedCount: number; errors: { type: string; error: string }[] }> {
-    const logs = this.getPendingLogs();
+    const logs = await this.getPendingLogs();
     if (logs.length === 0) {
       return { success: true, syncedCount: 0, errors: [] };
     }
 
     const errors: { type: string; error: string }[] = [];
     let syncedCount = 0;
-    const remainingLogs: PendingLog[] = [];
 
     for (const log of logs) {
       try {
+        if (!navigator.onLine) {
+          throw new Error('Network offline');
+        }
+
         switch (log.type) {
           case 'health':
             await postLifeStatusData(log.payload as Parameters<typeof postLifeStatusData>[0]);
@@ -106,16 +171,21 @@ export const pendingSyncService = {
           default:
             throw new Error(`Unknown log type: ${log.type}`);
         }
+        
+        await this.removePendingLog(log.id);
         syncedCount++;
       } catch (err: unknown) {
         const errorMessage = err instanceof Error ? err.message : String(err);
         console.error(`Sync failed for log type ${log.type}:`, err);
         errors.push({ type: log.type, error: errorMessage });
-        remainingLogs.push(log);
+        
+        if (errorMessage.includes('429') || errorMessage.includes('offline') || errorMessage.includes('Network') || errorMessage.includes('Failed to fetch')) {
+          console.warn('Rate limit or connection error detected. Stopping current sync loop.');
+          break; 
+        }
       }
     }
 
-    this.savePendingLogs(remainingLogs);
     if (isBrowser()) {
       window.dispatchEvent(new Event('pending-logs-updated'));
     }
@@ -125,6 +195,67 @@ export const pendingSyncService = {
       syncedCount,
       errors
     };
+  },
+
+  // 非機能要件: 指数バックオフ自動再同期のトリガー
+  async triggerAutoSync() {
+    if (isSyncing) return;
+    
+    const logs = await this.getPendingLogs();
+    if (logs.length === 0) {
+      retryCount = 0;
+      return;
+    }
+
+    isSyncing = true;
+    console.log('[Sync] Starting auto-sync attempt...');
+    
+    try {
+      const result = await this.syncAllLogs();
+      if (result.success) {
+        console.log('[Sync] Auto-sync completely successful!');
+        retryCount = 0;
+        if (retryTimeoutId) {
+          clearTimeout(retryTimeoutId);
+          retryTimeoutId = null;
+        }
+      } else {
+        const hasNetworkOrRateLimitError = result.errors.some(e => 
+          e.error.includes('429') || e.error.includes('offline') || e.error.includes('Network') || e.error.includes('Failed to fetch')
+        );
+        
+        if (hasNetworkOrRateLimitError) {
+          this.scheduleBackoffRetry();
+        }
+      }
+    } catch (e) {
+      console.error('[Sync] Unexpected auto-sync error:', e);
+      this.scheduleBackoffRetry();
+    } finally {
+      isSyncing = false;
+    }
+  },
+
+  // 指数バックオフスケジューリング: 2^retryCount * 5秒 (最大60秒)
+  scheduleBackoffRetry() {
+    if (retryTimeoutId) {
+      clearTimeout(retryTimeoutId);
+    }
+    
+    const delaySec = Math.min(Math.pow(2, retryCount) * 5, 60);
+    console.warn(`[Sync] Sync interrupted. Scheduling retry in ${delaySec} seconds (Attempt ${retryCount + 1})...`);
+    
+    retryTimeoutId = setTimeout(() => {
+      retryCount++;
+      this.triggerAutoSync();
+    }, delaySec * 1000);
   }
 };
 
+// ネットワーク復旧時 (オンライン検出時) に自動同期を再開するイベントリスナー
+if (isBrowser()) {
+  window.addEventListener('online', () => {
+    console.log('[Sync] Network online event detected. Initiating immediate synchronization...');
+    pendingSyncService.triggerAutoSync();
+  });
+}
