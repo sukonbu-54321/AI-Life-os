@@ -21,14 +21,12 @@ class HealthCreate(SQLModel):
         icon_count = sum([self.excellent, self.good, self.bad])
         has_note = bool(self.note and self.note.strip())
         total_inputs = icon_count + (1 if has_note else 0)
-        
-        has_sleep = self.sleep_hours is not None or bool(self.sleep_note and self.sleep_note.strip())
-        has_morning = bool(self.morning_activity and self.morning_activity.strip())
 
-        if total_inputs > 1:
-            raise ValueError('アイコン3種と自由記述のうち、同時に選べるのは1つだけです。')
-        if total_inputs == 0 and not has_sleep and not has_morning:
-            raise ValueError('健康状態、睡眠、または朝活のいずれかを入力してください。')
+        if total_inputs != 1:
+            raise ValueError('アイコン3種と自由記述のうち、必ず1つだけ入力してください。')
+        
+        if self.sleep_hours is None:
+            raise ValueError('睡眠時間は入力必須です。')
         
         return self
 

@@ -20,13 +20,14 @@ def test_calculate_impact_score():
 
 # --- 2. バリデーション（鉄の掟）の正常系テスト ---
 def test_health_validation_success():
-    """正しいデータ（1つだけ選択）の時にバリデーションを通過することを確認"""
+    """正しいデータ（1つだけ選択＋睡眠時間）の時にバリデーションを通過することを確認"""
     # 正常なデータ構造
     valid_data = {
         "excellent": True,
         "good": False,
         "bad": False,
-        "note": None
+        "note": None,
+        "sleep_hours": 7.0
     }
     
     # Pydanticモデルに流し込んでもエラーが起きないことをテスト
@@ -36,15 +37,40 @@ def test_health_validation_success():
 
 # --- 3. バリデーション（鉄の掟）の異常系テスト ---
 def test_health_validation_duplicate_error():
-    """不正なデータ（2つ同時に選択）の時に、狙い通り422(ValidationError)を吐くかテスト"""
+    """不正なデータ（2つ同時に選択）の時に、狙い通りValidationErrorを吐くかテスト"""
     invalid_data = {
         "excellent": True,
         "good": True,  # ❌ 2つ選んでいるのでルール違反
         "bad": False,
-        "note": None
+        "note": None,
+        "sleep_hours": 7.0
     }
     
-    # pytest.raises(ValidationError) を使うことで、
-    # 「この中で例外エラー(ValidationError)が絶対に発生するはず」というプロのテストが書けます
+    with pytest.raises(ValidationError):
+        HealthCreate(**invalid_data)
+
+
+def test_health_validation_missing_sleep_error():
+    """睡眠時間が指定されていない場合にValidationErrorを吐くかテスト"""
+    invalid_data = {
+        "excellent": True,
+        "good": False,
+        "bad": False,
+        "note": None,
+        "sleep_hours": None
+    }
+    with pytest.raises(ValidationError):
+        HealthCreate(**invalid_data)
+
+
+def test_health_validation_missing_all_error():
+    """健康指標もノートも入力されていない場合にValidationErrorを吐くかテスト"""
+    invalid_data = {
+        "excellent": False,
+        "good": False,
+        "bad": False,
+        "note": None,
+        "sleep_hours": 7.0
+    }
     with pytest.raises(ValidationError):
         HealthCreate(**invalid_data)

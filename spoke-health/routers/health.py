@@ -18,8 +18,8 @@ async def record_health(health_data: HealthCreate, session: Session = Depends(ge
     try:
         db_health = Health.model_validate(health_data)
         session.add(db_health)
-        session.commit()
-        session.refresh(db_health)
+        # flush により、メモリ上で ID や recorded_at を確定させる（トランザクションは未コミット）
+        session.flush()
 
         recommendation = generate_action_recommendation(health_data)
 
@@ -39,7 +39,6 @@ async def record_health(health_data: HealthCreate, session: Session = Depends(ge
                 recorded_at=db_health.recorded_at
             )
             session.add(linkage_invest)
-            session.commit()
 
         today = date.today()
         stmt = select(LifeStatusLog).where(LifeStatusLog.user_id == "1", LifeStatusLog.date == today)
@@ -62,7 +61,10 @@ async def record_health(health_data: HealthCreate, session: Session = Depends(ge
                 meal_quality="normal"
             )
             session.add(db_status)
+        
+        # すべての更新処理が完了した段階で1回だけコミット（アトミック性の確保）
         session.commit()
+        session.refresh(db_health)
 
         return {
             "success": True,
