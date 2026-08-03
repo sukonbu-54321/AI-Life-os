@@ -4,14 +4,15 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { postHealthData, postLifeStatusData, fetchStatusHistory } from '../../services/health_post';
 import { compressImage } from '../../services/image_compress';
+import { validateHealthInput } from '../../services/health_validation';
 
 export default function HealthPage() {
   const [history, setHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState({ type: '', text: '' });
   
-  // AI健康診断用のステート
-  const [healthStatus, setHealthStatus] = useState<'excellent' | 'good' | 'bad'>('good');
+  // AI健康診断用のステート (初期値は選択なしのnull)
+  const [healthStatus, setHealthStatus] = useState<'excellent' | 'good' | 'bad' | null>(null);
   const [healthNote, setHealthNote] = useState('');
   const [sleepHoursQuick, setSleepHoursQuick] = useState(7.0);
   const [sleepNote, setSleepNote] = useState('');
@@ -44,17 +45,28 @@ export default function HealthPage() {
   // クイック健康診断の送信
   async function handlePostHealth(e: React.FormEvent) {
     e.preventDefault();
+
+    const validationPayload = {
+      excellent: healthStatus === 'excellent',
+      good: healthStatus === 'good',
+      bad: healthStatus === 'bad',
+      note: healthNote || null,
+      sleep_hours: sleepHoursQuick
+    };
+
+    const validation = validateHealthInput(validationPayload);
+    if (!validation.valid) {
+      setMsg({ type: 'error', text: validation.error || '入力内容が正しくありません。' });
+      return;
+    }
+
     setLoading(true);
     setMsg({ type: '', text: '' });
     setAiRecommendation('');
 
     try {
       const res = await postHealthData({
-        excellent: healthStatus === 'excellent',
-        good: healthStatus === 'good',
-        bad: healthStatus === 'bad',
-        note: healthNote || null,
-        sleep_hours: sleepHoursQuick,
+        ...validationPayload,
         sleep_note: sleepNote || null,
         morning_activity: morningActivity || null
       });
@@ -64,6 +76,7 @@ export default function HealthPage() {
         if (res.data.recommendation) {
           setAiRecommendation(res.data.recommendation);
         }
+        setHealthStatus(null);
         setHealthNote('');
         setSleepNote('');
         setMorningActivity('');
@@ -178,7 +191,10 @@ export default function HealthPage() {
                     <button
                       key={status}
                       type="button"
-                      onClick={() => setHealthStatus(status)}
+                      onClick={() => {
+                        setHealthStatus(status);
+                        setHealthNote('');
+                      }}
                       className={`py-3 rounded-xl border font-bold text-sm transition-all flex flex-col items-center justify-center ${
                         healthStatus === status 
                           ? 'bg-rose-500/20 border-rose-500 text-white shadow-lg shadow-rose-500/10' 
@@ -224,7 +240,12 @@ export default function HealthPage() {
                 <input
                   type="text"
                   value={healthNote}
-                  onChange={(e) => setHealthNote(e.target.value)}
+                  onChange={(e) => {
+                    setHealthNote(e.target.value);
+                    if (e.target.value.trim() !== '') {
+                      setHealthStatus(null);
+                    }
+                  }}
                   placeholder="例: 朝起きたら少し頭痛がした"
                   className="w-full bg-slate-950 border border-white/10 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-rose-500"
                 />
