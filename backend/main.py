@@ -2,7 +2,7 @@
 from dotenv import  load_dotenv
 load_dotenv()
 from fastapi import FastAPI
-from routers import health, vision, summary, self_investment, insight, kakeibo, thought, command, auth
+from routers import health, vision, summary, self_investment, insight, kakeibo, thought, command, auth, calendar
 from database import create_db_and_tables
 from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
@@ -33,6 +33,7 @@ import os
 origins = [
     "http://localhost:3000",
     "http://127.0.0.1:3000",
+    "https://d1ypxbw5rwfpjl.cloudfront.net",
 ]
 
 env_origins = os.getenv("ALLOWED_ORIGINS")
@@ -58,6 +59,7 @@ app.include_router(kakeibo.router, prefix="/api/v1")
 app.include_router(thought.router, prefix="/api/v1")
 app.include_router(command.router, prefix="/api/v1")
 app.include_router(auth.router, prefix="/api/v1")
+app.include_router(calendar.router, prefix="/api/v1")
 
 
 @app.get("/")

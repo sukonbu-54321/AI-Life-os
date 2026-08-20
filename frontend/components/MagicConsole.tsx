@@ -200,23 +200,23 @@ export default function MagicConsole({ onParsed }: MagicConsoleProps) {
           <span>🔮</span> Magic Command Console
         </h3>
 
-        <div className="flex items-center gap-3 bg-black/60 border border-purple-900/40 rounded-xl px-4 py-2.5 shadow-inner focus-within:border-purple-500 transition-all">
-          <span className="font-mono text-purple-400 font-bold select-none text-sm">&gt;_</span>
+        <div className="flex items-center gap-2 bg-black/60 border border-purple-900/50 rounded-xl p-1.5 sm:p-2 min-h-[44px] shadow-inner focus-within:border-purple-500 transition-all">
+          <span className="font-mono text-purple-400 font-bold select-none text-sm pl-2 shrink-0">&gt;_</span>
           <input
             type="text"
             value={inputVal}
             onChange={(e) => setInputVal(e.target.value)}
             disabled={loading}
-            placeholder="支出、健康状態、学習時間を自由に書き込んでください（例：ランチ 1200 #kakeibo）"
-            className="flex-1 bg-transparent text-white border-0 outline-none text-xs placeholder-gray-600 font-sans"
+            placeholder="例: ランチ 1200 #kakeibo / 7h睡眠 #health"
+            className="min-w-0 flex-1 bg-transparent text-white border-0 outline-none text-xs placeholder-gray-400 font-sans py-1.5"
           />
           {loading ? (
-            <div className="w-4 h-4 border-2 border-purple-500 border-t-transparent rounded-full animate-spin" />
+            <div className="w-5 h-5 mr-2 border-2 border-purple-500 border-t-transparent rounded-full animate-spin flex-shrink-0" />
           ) : (
             <button
               type="submit"
               disabled={!inputVal.trim()}
-              className="text-[10px] font-black text-purple-400 hover:text-purple-300 disabled:opacity-30 uppercase tracking-widest cursor-pointer px-2"
+              className="flex-shrink-0 bg-purple-600/30 border border-purple-500/50 hover:bg-purple-600 hover:text-white disabled:opacity-30 text-purple-300 text-xs font-bold px-3.5 py-1.5 min-h-[36px] rounded-lg uppercase tracking-wider transition-all cursor-pointer active:scale-95 flex items-center justify-center"
             >
               Parse
             </button>
@@ -235,7 +235,7 @@ export default function MagicConsole({ onParsed }: MagicConsoleProps) {
         )}
 
         {/* ヘルプガイド */}
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-[8px] font-mono text-gray-500 select-none pt-1 border-t border-white/5">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-[8px] font-mono text-white select-none pt-1 border-t border-white/5">
           <div><span className="text-purple-400/60 font-bold">家計簿</span>: 1200 #kakeibo ランチ</div>
           <div><span className="text-purple-400/60 font-bold">健康</span>: 7.5h 2.0L 😊 #health</div>
           <div><span className="text-purple-400/60 font-bold">学習</span>: 4 #study AWS資格学習</div>

@@ -23,7 +23,7 @@ export default function InsightInput({ onResult }: { onResult?: () => void }) {
     
     try {
       pendingSyncService.addPendingLog('insight', payload);
-      alert('気づき(Insight)を一時保存しました（後ほど同期ボタンでPostgreSQLに保存してください）。');
+      alert('気づき(Insight)を一時保存しました（後ほど同期ボタンでDBに保存してください）。');
       setContent('');
       setAction('');
       if (onResult) {

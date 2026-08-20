@@ -121,7 +121,7 @@ export default function HealthInputComponent({ onResult }: HealthInputComponentP
 
     try {
       pendingSyncService.addPendingLog('health', payload);
-      alert('健康ライフログを一時保存しました。\n同期時にPostgreSQLに保存されます。');
+      alert('健康ライフログを一時保存しました。\n同期時にDBに保存されます。');
       
       if (uploadedImageUrl) {
         localStorage.setItem('my_life_os_image_uploaded_date', today);
@@ -138,10 +138,10 @@ export default function HealthInputComponent({ onResult }: HealthInputComponentP
   };
 
   return (
-    <div className="p-6 border-2 border-emerald-500 border-opacity-30 bg-black bg-opacity-20 rounded-2xl shadow-xl w-full max-w-md h-[400px] flex flex-col justify-between">
-      <div className="flex-shrink-0">
-        <h2 className="text-xl font-black text-emerald-400 tracking-tighter flex items-center mb-2">
-          <span className="mr-2">🌱</span> HEALTH & LIFE STATUS
+    <div className="p-4 sm:p-5 border-2 border-emerald-500/30 bg-black/25 rounded-2xl shadow-xl w-full h-full min-h-[340px] flex flex-col justify-between">
+      <div className="shrink-0">
+        <h2 className="text-sm sm:text-base font-black text-emerald-400 tracking-tighter flex items-center mb-2">
+          <span className="mr-1.5">🌱</span> HEALTH & LIFE STATUS
         </h2>
         
         {/* クイックコンディション選択プリセット */}
@@ -210,21 +210,21 @@ export default function HealthInputComponent({ onResult }: HealthInputComponentP
 
         {/* 運動時間 */}
         <div>
-          <label className="text-[10px] font-bold opacity-50 block mb-1">
+          <label className="text-[10px] font-bold opacity-70 block mb-1">
             運動時間: <span className="text-emerald-400 font-bold">{exerciseMinutes} 分</span>
           </label>
           <input 
             type="number"
             value={exerciseMinutes}
             onChange={(e) => setExerciseMinutes(Number(e.target.value))}
-            className="w-full bg-gray-900 border border-gray-700 p-2 rounded text-white focus:border-emerald-500 outline-none text-xs"
+            className="w-full bg-black/45 border border-emerald-900/60 rounded-lg py-2.5 px-3 text-base sm:text-sm text-white focus:outline-none focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all"
             min="0"
           />
         </div>
 
         {/* 食事クオリティトグル */}
         <div>
-          <label className="text-[10px] font-bold opacity-50 block mb-1">食事のクオリティ</label>
+          <label className="text-[10px] font-bold opacity-70 block mb-1">食事のクオリティ</label>
           <div className="grid grid-cols-3 gap-2">
             {[
               { value: 'clean' as const, label: 'クリーン食', color: 'border-emerald-500 text-emerald-400 bg-emerald-950/20' },
@@ -234,10 +234,10 @@ export default function HealthInputComponent({ onResult }: HealthInputComponentP
               <button
                 key={item.value}
                 onClick={() => setMealQuality(item.value)}
-                className={`py-1 rounded-lg border font-bold text-[10px] transition-all ${
+                className={`py-2.5 min-h-[38px] rounded-lg border font-bold text-xs transition-all active:scale-95 ${
                   mealQuality === item.value 
                     ? item.color + ' border-2 shadow-sm'
-                    : 'border-gray-800 text-gray-500 hover:border-gray-700'
+                    : 'border-gray-800 text-gray-400 hover:border-gray-700'
                 }`}
               >
                 {item.label}
@@ -248,11 +248,11 @@ export default function HealthInputComponent({ onResult }: HealthInputComponentP
 
         {/* 1日1回画像アップロード */}
         <div>
-          <label className="text-[10px] font-bold opacity-50 block mb-1">
+          <label className="text-[10px] font-bold opacity-70 block mb-1">
             今日のログ画像（1日1回制限・最大150KB圧縮）
           </label>
           {imageUploadedToday ? (
-            <div className="p-2 border border-emerald-900 bg-emerald-950/20 text-emerald-400 rounded-lg text-[10px] text-center font-bold">
+            <div className="p-2.5 border border-emerald-900 bg-emerald-950/20 text-emerald-400 rounded-lg text-xs text-center font-bold">
               ✓ 本日の画像アップロードは完了しています
             </div>
           ) : (
@@ -262,15 +262,15 @@ export default function HealthInputComponent({ onResult }: HealthInputComponentP
                 accept="image/*" 
                 onChange={handleImageChange}
                 disabled={uploading}
-                className="w-full text-[10px] bg-gray-900 border border-gray-800 p-1.5 rounded text-gray-400 file:mr-2 file:py-1 file:px-2 file:rounded-md file:border-0 file:text-[10px] file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-500 cursor-pointer disabled:opacity-50"
+                className="w-full text-xs bg-gray-900 border border-gray-800 p-2 rounded-lg text-gray-400 file:mr-2 file:py-1.5 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-500 cursor-pointer disabled:opacity-50 min-h-[44px]"
               />
             </div>
           )}
           {uploading && (
-            <p className="text-[9px] text-cyan-400 mt-1 animate-pulse">📤 画像を圧縮・サーバーにアップロード中...</p>
+            <p className="text-[10px] text-cyan-400 mt-1 animate-pulse">📤 画像を圧縮・サーバーにアップロード中...</p>
           )}
           {uploadedImageUrl && !uploading && (
-            <p className="text-[9px] text-emerald-400 mt-1">✓ サーバーへのアップロード完了</p>
+            <p className="text-[10px] text-emerald-400 mt-1">✓ サーバーへのアップロード完了</p>
           )}
           {base64Image && (
             <div className="mt-2 flex items-center gap-2">
@@ -279,7 +279,7 @@ export default function HealthInputComponent({ onResult }: HealthInputComponentP
                 alt="Compressed preview" 
                 className="w-12 h-12 object-cover rounded border border-gray-700" 
               />
-              <span className="text-[8px] text-gray-500 font-mono">
+              <span className="text-[9px] text-gray-400 font-mono">
                 圧縮プレビュー (~{(base64Image.length * 0.75 / 1024).toFixed(1)}KB)
               </span>
             </div>
@@ -290,7 +290,7 @@ export default function HealthInputComponent({ onResult }: HealthInputComponentP
       <button 
         onClick={handleSubmit}
         disabled={uploading}
-        className="w-full bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black py-2 rounded-xl transition-all flex-shrink-0"
+        className="w-full min-h-[44px] bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black py-2.5 rounded-xl transition-all flex-shrink-0 text-sm shadow-md active:scale-95"
       >
         健康ログを一時保存
       </button>

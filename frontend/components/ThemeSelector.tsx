@@ -8,20 +8,18 @@ type ThemeSelectorProps = {
 
 export default function ThemeSelector({ currentTheme, onThemeChange }: ThemeSelectorProps) {
   const themes = [
-    { id: 'zen', name: 'SIMPLE', icon: '🧘' },
     { id: 'universal', name: 'UNIVERSAL', icon: '🔵' },
     { id: 'laferrari', name: 'LAFERRARI CYBERPUNK', icon: '🏎️' }
   ];
 
   const getActiveStyle = (id: string) => {
-    if (id === 'zen') return 'bg-gray-300 text-gray-900 shadow-sm';
-    if (id === 'universal') return 'bg-blue-600 text-white shadow-md';
+    if (id === 'universal') return 'bg-blue-600 text-white shadow-md shadow-blue-900/50';
     return 'bg-red-600 text-white shadow-lg shadow-red-600/40 animate-pulse';
   };
 
   return (
     <div className="flex bg-black bg-opacity-40 border border-gray-800 rounded-full p-1 shadow-md z-20 select-none items-center">
-      <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest px-3 hidden md:inline">Theme Mode:</span>
+      <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest px-3 hidden md:inline">Theme:</span>
       <div className="flex gap-1">
         {themes.map((t) => (
           <button

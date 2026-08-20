@@ -2,120 +2,227 @@
 import httpx
 import json
 import os
+import random
+import re
+from typing import List, Dict, Any, Optional
 # pyrefly: ignore [missing-import]
 from dotenv import load_dotenv
 
 load_dotenv()
 
-# 保守性：接続先やモデル名を環境変数で管理
+# Environment & Provider Settings
+ENVIRONMENT = os.getenv("ENVIRONMENT", "development").lower()
+AI_PROVIDER = os.getenv("AI_PROVIDER", "auto").lower() # "auto", "ollama", "gemini"
+
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434/api/generate")
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
-async def ask_strategy_ai(context_data: str, delta: float, past_learning: str, username: str = "すこんぶ") -> str:
-    status_msg = f"現在は理想より {delta:.4f}% リードしています。この調子で差を広げる提案をしてください。" if delta >= 0 \
-                else f"現在は理想より {abs(delta):.4f}% 遅れています。巻き返すための集中策を提案してください。"
-    """
-    ローカルで稼働するOllamaに対して、戦略アドバイスを生成させる。
-    """
-    payload = {
-        "model": OLLAMA_MODEL,
-        "prompt": f"""
-        あなたはエンジニア {username}さん の専属戦略参謀です。以下の最新データを分析し、
-        2028年のサイドFIRE（年収700万、ゲーミングホテル風生活）に向けて、
-        「今日、最もレバレッジが効く一歩（Today's Mission）」を1行で提示してください。
-        【厳守事項】
-        - 必ず日本語で回答してください。
-        - 専門用語を除き、自然な日本語（です・ます調）を使用してください。
-        - 回答は1行で完結させてください。
-        - 回答の中で必ず「{username}さん」と呼びかけてください。
+def clean_json_string(text: str) -> str:
+    """Markdownコードブロック記法や余計な空白を安全に除去してJSON文字列を取り出す"""
+    text = text.strip()
+    if text.startswith("```"):
+        lines = text.split("\n")
+        if lines[0].startswith("```"):
+            lines = lines[1:]
+        if lines and lines[-1].startswith("```"):
+            lines = lines[:-1]
+        text = "\n".join(lines).strip()
+    # 先頭が [ または { の位置から末尾の ] または } までを抽出
+    match = re.search(r'(\[.*\]|\{.*\})', text, re.DOTALL)
+    if match:
+        return match.group(1).strip()
+    return text
 
-        【現在のデータ】
-        {context_data}
-        進捗差分(Delta): {delta:.6f}%
-        分析: {status_msg}
+async def call_gemini_api(prompt: str) -> str:
+    """Gemini APIキーが存在する場合にGeminiを利用する処理（SSL検証・フォールバック対応）"""
+    if not GEMINI_API_KEY:
+        return ""
+    
+    # 試行するモデル候補
+    candidate_models = [GEMINI_MODEL, "gemini-3.5-flash-lite", "gemini-2.5-flash"]
+    seen = set()
+    models_to_try = [m for m in candidate_models if not (m in seen or seen.add(m))]
 
-        【過去の自分からの知恵（前回の気づき）】
-        {past_learning}
+    for model in models_to_try:
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
+            payload = {
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {
+                    "temperature": 0.3,
+                    "topP": 0.8,
+                    "maxOutputTokens": 1024
+                }
+            }
+            # Windows環境でのSSL証明書エラー回避のため verify=False を適用
+            async with httpx.AsyncClient(verify=False, timeout=15.0) as client:
+                res = await client.post(url, json=payload)
+                if res.status_code == 200:
+                    data = res.json()
+                    candidates = data.get("candidates", [])
+                    if candidates and "content" in candidates[0]:
+                        parts = candidates[0]["content"].get("parts", [])
+                        if parts and "text" in parts[0]:
+                            return parts[0]["text"].strip()
+                elif res.status_code == 429:
+                    print(f"Gemini API Rate Limit (429) on model {model}")
+                else:
+                    print(f"Gemini API ({model}) Status {res.status_code}: {res.text}")
+        except Exception as e:
+            print(f"Gemini API Call Error ({model}): {e}")
 
-        指示：明るくプロフェッショナルな口調で、エンジニア {username}さん を鼓舞するように答えて。
-        """,
-        "stream": False # 可用性：レスポンスを一括で受け取り、処理を単純化
-    }
+    return ""
 
+async def call_ollama_api(prompt: str) -> str:
+    """ローカルのOllamaインスタンスを呼び出す処理"""
     try:
-        # 【可用性(Availability)】外部AI通信にタイムアウトを設定し、AI側の遅延がシステム全体のフリーズを招かないよう制御。
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        payload = {
+            "model": OLLAMA_MODEL,
+            "prompt": prompt,
+            "stream": False,
+            "options": {
+                "temperature": 0.2,
+                "num_predict": 1024
+            }
+        }
+        async with httpx.AsyncClient(timeout=3.0) as client:
             response = await client.post(OLLAMA_URL, json=payload)
-            
             if response.status_code == 200:
                 result = response.json()
                 return result.get("response", "").strip()
-            else:
-                print(f"Ollama Error Status: {response.status_code}")
-                return f"{username}さん、作戦参謀が深考中だ。今は目の前のコードを完遂させよう！"
-
     except Exception as e:
-        # 【可用性(Availability)】AI未起動や通信エラー時も例外をキャッチし、代替メッセージを返すことでメイン機能を止めない。
-        print(f"Local AI Connection Error: {e}")
-        return f"{username}さん、通信路を確保中。今は自分の直感を信じて一点集中だ！"
+        print(f"Local Ollama is not active or error: {e}")
+    return ""
+
+async def generate_ai_text(prompt: str) -> str:
+    """
+    ハイブリッドAIルーティング:
+    - AI_PROVIDER='gemini' または 本番環境 (ENVIRONMENT='production'): Gemini API優先
+    - AI_PROVIDER='ollama' または 開発環境 (ENVIRONMENT='development'): Ollama優先
+    - いずれかが失敗した場合はもう一方へフォールバック
+    """
+    prefer_gemini = (AI_PROVIDER == "gemini") or (AI_PROVIDER == "auto" and ENVIRONMENT == "production")
+
+    if prefer_gemini:
+        # 1. Gemini 優先
+        res = await call_gemini_api(prompt)
+        if res:
+            return res
+        # 2. Ollama フォールバック
+        res = await call_ollama_api(prompt)
+        if res:
+            return res
+    else:
+        # 1. Ollama 優先（開発環境でのローカル実行）
+        res = await call_ollama_api(prompt)
+        if res:
+            return res
+        # 2. Gemini フォールバック（Ollama未起動時やエラー時）
+        res = await call_gemini_api(prompt)
+        if res:
+            return res
+
+    return ""
+
+async def ask_strategy_ai(context_data: str, delta: float, past_learning: str, username: str = "すこんぶ") -> str:
+    status_msg = f"現在は理想より {delta:.4f}% リードしています。この調子で進めましょう！" if delta >= 0 \
+                else f"現在は理想より {abs(delta):.4f}% 遅れています。無理のない範囲で巻き返しましょう！"
+    
+    prompt = f"""
+    あなたは {username}さん の目標達成をサポートするAIアドバイザーです。
+    以下の最新データを分析し、「今日一番取り組むと効果的な一歩」を1行で提案してください。
+    【厳守事項】
+    - 必ず日本語で回答してください。
+    - 専門用語を避けて、親しみやすく分かりやすい日本語（です・ます調）を使用してください。
+    - 回答は1行で簡潔にまとめてください。
+    - 回答の中で必ず「{username}さん」と呼びかけてください。
+
+    【現在のデータ】
+    {context_data}
+    進捗差分: {delta:.6f}%
+    分析: {status_msg}
+
+    【過去のメモ・気づき】
+    {past_learning}
+    """
+
+    ans = await generate_ai_text(prompt)
+    if ans:
+        return ans
+
+    # どちらも利用できない場合の親切なメッセージ
+    if delta >= 0:
+        return f"{username}さん、順調なペースです！まずは今日一番大事なタスクに集中して取り組みましょう。"
+    else:
+        return f"{username}さん、焦らず一歩ずつ進めましょう。まずは小さく始められる行動から手を付けてみてください。"
 
 def generate_heuristic_response(history: list, new_message: str, username: str = "すこんぶ") -> str:
     msg_lower = new_message.lower()
     
-    # 投資・FIRE関連
+    # 投資・資産関連
     if any(k in msg_lower for k in ["fire", "投資", "貯金", "節約", "資産", "株", "お金", "収支", "予算", "家計簿"]):
-        return f"{username}さん、サイドFIRE達成に向けた資産設計は極めて重要です。固定費を最適化しつつ、毎月の投資元本を最大化しましょう。まずは今週のノイズ支出を削る具体的なアクションを決めるのが賢明です。"
+        responses = [
+            f"{username}さん、「{new_message}」についてですね。毎月の固定費を見直し、コツコツ貯金や投資に回す習慣を作っていきましょう！",
+            f"{username}さん、資産形成には毎日の記録が一番の近道です。無理のない節約から始めてみましょう。"
+        ]
+        return random.choice(responses)
     # 健康・睡眠関連
     elif any(k in msg_lower for k in ["健康", "睡眠", "疲れ", "体調", "運動", "ジム", "ライフログ", "食事", "サウナ"]):
-        return f"{username}さん、体こそが最大の資本です。良質な睡眠時間と朝のルーティンを確立することで、日中の生産性は劇的に向上します。今日は早めの入浴とデジタルデトックスを心がけてみてください。"
+        responses = [
+            f"{username}さん、健康はすべての基本です。「{new_message}」を意識して、今日はしっかり休んでエネルギーをチャージしてくださいね。",
+            f"{username}さん、十分な睡眠と適度な運動がパフォーマンスを高めます。まずはしっかり体を休めましょう。"
+        ]
+        return random.choice(responses)
     # 仕事・プログラミング・学習関連
-    elif any(k in msg_lower for k in ["仕事", "コード", "プログラミング", "勉強", "学習", "タスク", "開発", "開発効率"]):
-        return f"{username}さん、技術スタックの磨き上げと日々の学習が将来の事業所得を生みます。ポモドーロ・テクニックを活用し、25分間の極限集中を何サイクル回せるかゲーム感覚で挑戦してみましょう。"
+    elif any(k in msg_lower for k in ["仕事", "コード", "プログラミング", "勉強", "学習", "タスク", "開発", "効率"]):
+        responses = [
+            f"{username}さん、「{new_message}」への取り組み素晴らしいです！25分集中して5分休むペースで着実に進めていきましょう。",
+            f"{username}さん、日々の積み重ねが着実なスキルアップにつながります。まずは最初の15分だけ集中してみてください！"
+        ]
+        return random.choice(responses)
     # モチベーション・悩み・愚痴
     elif any(k in msg_lower for k in ["モチベーション", "やる気", "悩む", "しんどい", "だるい", "あきらめる", "辛い", "困った"]):
-        return f"{username}さん、モチベーションの波に左右されず「仕組み」で動くのがFIREへの最短経路です。今日のハードルを極限まで下げて、最初の5分だけ手をつけてみてください。そこから道が開けます。"
+        responses = [
+            f"{username}さん、無理をしすぎないことも大切です。「{new_message}」と感じた時は、少し休憩して気持ちをリフレッシュさせましょう。",
+            f"{username}さん、調子が出ない日は小さなタスクを1つクリアするだけで十分です。焦らず自分のペースで行きましょう。"
+        ]
+        return random.choice(responses)
     # 一般的な会話・挨拶など
     else:
-        return f"{username}さん、素晴らしい視点です。サイドFIRE（2028年）の目標を常に意識し、今抱えている課題を小さく分解して着実にクリアしていきましょう。次の一歩は何にしますか？"
+        responses = [
+            f"{username}さん、「{new_message}」ですね！目標に向かって、今日できることから一つずつ取り組んでいきましょう。",
+            f"{username}さん、お話しいただきありがとうございます。何か気になることや次のお手伝いが必要でしたら教えてくださいね！"
+        ]
+        return random.choice(responses)
 
 async def chat_with_ollama(history: list, new_message: str, username: str = "すこんぶ") -> str:
-    # 履歴をプロンプト文字列にフォーマット
     formatted_history = ""
     for msg in history:
-        # msg can be dict or object
         role = msg.get("role") if isinstance(msg, dict) else getattr(msg, "role", "user")
         content = msg.get("content") if isinstance(msg, dict) else getattr(msg, "content", "")
-        role_label = "ユーザー" if role == "user" else "AI参謀"
+        role_label = "ユーザー" if role == "user" else "AIアドバイザー"
         formatted_history += f"【{role_label}】: {content}\n"
     
     prompt = f"""
-あなたはサイドFIRE（2028年）を目指すエンジニア {username}さん の専属「AI参謀」です。
-これまでの会話履歴を踏まえ、ユーザーの考えや質問に対して、明確・簡潔で実行可能なアドバイス（3文以内）を明るくプロフェッショナルな口調で回答してください。
-回答の中では必ずユーザーを「{username}さん」と呼びかけてください。
+あなたは {username}さん をサポートするAIアドバイザーです。
+これまでの会話を踏まえ、ユーザーの質問やメッセージに、分かりやすく親切なアドバイス（3文以内）を答えてください。
+専門用語は避け、会話の文脈に沿った自然な返答を心がけてください。
+回答の中では必ず「{username}さん」と呼びかけてください。
 
 【これまでの会話】
 {formatted_history}
-【ユーザーの入力】: {new_message}
+【ユーザーのメッセージ】: {new_message}
 
-AI参謀:"""
+AIアドバイザー:"""
 
-    payload = {
-        "model": OLLAMA_MODEL,
-        "prompt": prompt,
-        "stream": False
-    }
+    ans = await generate_ai_text(prompt)
+    if ans:
+        return ans
 
-    try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.post(OLLAMA_URL, json=payload)
-            if response.status_code == 200:
-                result = response.json()
-                return result.get("response", "").strip()
-            else:
-                return generate_heuristic_response(history, new_message, username)
-    except Exception as e:
-        print(f"Ollama Chat Connection Error: {e}")
-        return generate_heuristic_response(history, new_message, username)
+    # 動的ヒューリスティック応答
+    return generate_heuristic_response(history, new_message, username)
 
 async def parse_natural_language_command(query: str) -> list:
     prompt = f"""
@@ -157,32 +264,16 @@ async def parse_natural_language_command(query: str) -> list:
     JSON:
     """
 
-    payload = {
-        "model": OLLAMA_MODEL,
-        "prompt": prompt,
-        "stream": False
-    }
+    raw_res = await generate_ai_text(prompt)
+    if raw_res:
+        cleaned = clean_json_string(raw_res)
+        try:
+            parsed = json.loads(cleaned)
+            if isinstance(parsed, list):
+                return parsed
+            elif isinstance(parsed, dict):
+                return [parsed]
+        except Exception as je:
+            print(f"JSON Parse Error on AI Response: {je}, Raw: {raw_res}")
 
-    try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.post(OLLAMA_URL, json=payload)
-            if response.status_code == 200:
-                raw_res = response.json().get("response", "").strip()
-                if raw_res.startswith("```"):
-                    lines = raw_res.split("\n")
-                    if lines[0].startswith("```"):
-                        lines = lines[1:]
-                    if lines[-1].startswith("```"):
-                        lines = lines[:-1]
-                    raw_res = "\n".join(lines).strip()
-                
-                try:
-                    return json.loads(raw_res)
-                except Exception as je:
-                    print(f"JSON Parse Error on Ollama Response: {je}, Raw: {raw_res}")
-                    return []
-            else:
-                return []
-    except Exception as e:
-        print(f"Ollama Parse Connection Error: {e}")
-        return []
+    return []

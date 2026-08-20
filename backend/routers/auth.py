@@ -75,3 +75,25 @@ async def login_user(data: LoginRequest, session: Session = Depends(get_session)
         "token": token,
         "username": user.username
     }
+
+@router.post("/guest")
+async def guest_login(session: Session = Depends(get_session)):
+    """ローカル開発用のゲストログイン（本番環境ではフロント側ボタン非表示または無効化可能）"""
+    # 既存のすこんぶ/ゲストユーザーを取得、なければ作成またはID=1でトークン発行
+    stmt = select(User).where((User.username == "すこんぶ") | (User.username == "ゲスト"))
+    user = session.exec(stmt).first()
+    
+    user_id = user.id if user else 1
+    username = user.username if user else "すこんぶ"
+    
+    token = create_jwt_token({
+        "user_id": user_id,
+        "username": username
+    })
+    
+    return {
+        "success": True,
+        "token": token,
+        "username": username
+    }
+

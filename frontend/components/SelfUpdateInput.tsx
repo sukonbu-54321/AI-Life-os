@@ -135,7 +135,7 @@ export default function SelfUpdateInput({ brainBuff = false, onResult }: SelfUpd
     };
 
     pendingSyncService.addPendingLog('self_investment', payload);
-    alert("自己投資PDCAを一時保存しました。\n同期時にPostgreSQLに保存されます。");
+    alert("自己投資PDCAを一時保存しました。\n同期時にDBに保存されます。");
     
     if (onResult) {
       onResult();
@@ -150,9 +150,9 @@ export default function SelfUpdateInput({ brainBuff = false, onResult }: SelfUpd
   };
 
   return (
-    <div className="p-6 border-2 border-purple-500 border-opacity-30 bg-black bg-opacity-20 rounded-2xl shadow-xl w-full max-w-md flex flex-col justify-between h-[400px] relative">
-      <h2 className="text-xl font-black text-purple-400 tracking-tighter flex items-center flex-shrink-0 mb-3">
-        <span className="mr-2">⚡</span> SELF-INVESTMENT PDCA
+    <div className="p-4 sm:p-5 border-2 border-purple-500/30 bg-black/25 rounded-2xl shadow-xl w-full h-full min-h-[340px] flex flex-col justify-between relative">
+      <h2 className="text-sm sm:text-base font-black text-purple-400 tracking-tighter flex items-center shrink-0 mb-2">
+        <span className="mr-1.5">⚡</span> SELF-INVESTMENT PDCA
       </h2>
 
       {/* ポモドーロXP獲得エフェクトアニメーション */}
@@ -206,46 +206,46 @@ export default function SelfUpdateInput({ brainBuff = false, onResult }: SelfUpd
 
         {/* PDCA入力フォーム */}
         <div>
-          <label className="text-[10px] font-bold opacity-50 uppercase tracking-widest block mb-1">Plan: 今日の課題</label>
+          <label className="text-[10px] font-bold opacity-70 uppercase tracking-widest block mb-1">Plan: 今日の課題</label>
           <input
             type="text"
             value={planTask}
             onChange={(e) => setPlanTask(e.target.value)}
             placeholder="例: paiza Bランク問題集完了"
-            className="w-full bg-gray-900 border border-gray-700 p-2 rounded text-white focus:border-purple-500 outline-none"
+            className="w-full bg-black/45 border border-purple-900/60 rounded-lg py-2.5 px-3 text-base sm:text-sm text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500 transition-all"
           />
         </div>
 
         <div className="grid grid-cols-3 gap-2">
           <div className="col-span-2">
-            <label className="text-[10px] font-bold opacity-50 uppercase tracking-widest block mb-1">Check: 学んだこと</label>
+            <label className="text-[10px] font-bold opacity-70 uppercase tracking-widest block mb-1">Check: 学んだこと</label>
             <textarea
               value={learnedCheck}
               onChange={(e) => setLearnedCheck(e.target.value)}
               placeholder="ポモドーロ完了時に自動追記されます"
-              className="w-full bg-gray-900 border border-gray-700 p-2 rounded text-white h-16 resize-none focus:border-purple-500 outline-none text-[10px] font-mono"
+              className="w-full bg-black/45 border border-purple-900/60 rounded-lg p-2.5 text-base sm:text-[11px] text-white h-16 resize-none focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500 transition-all font-mono placeholder-gray-500"
             />
           </div>
           <div className="col-span-1">
-            <label className="text-[10px] font-bold opacity-50 uppercase tracking-widest block mb-1">Pomodoros</label>
+            <label className="text-[10px] font-bold opacity-70 uppercase tracking-widest block mb-1">Pomodoros</label>
             <input
               type="number"
               value={pomodoroCount}
               onChange={(e) => setPomodoroCount(Number(e.target.value))}
-              className="w-full bg-gray-900 border border-gray-700 p-2 rounded text-white focus:border-purple-500 outline-none text-center font-bold"
+              className="w-full bg-black/45 border border-purple-900/60 rounded-lg py-2.5 px-2 text-white focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500 transition-all text-center font-bold text-base sm:text-sm"
               min="0"
             />
           </div>
         </div>
 
         <div>
-          <label className="text-[10px] font-bold opacity-50 uppercase tracking-widest block mb-1">Action: 次の改善行動</label>
+          <label className="text-[10px] font-bold opacity-70 uppercase tracking-widest block mb-1">Action: 次の改善行動</label>
           <input
             type="text"
             value={nextAction}
             onChange={(e) => setNextAction(e.target.value)}
             placeholder="例: アルゴリズム設計に時間割く"
-            className="w-full bg-gray-900 border border-gray-700 p-2 rounded text-white focus:border-purple-500 outline-none"
+            className="w-full bg-black/45 border border-purple-900/60 rounded-lg py-2.5 px-3 text-base sm:text-sm text-white placeholder-gray-500 focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500 transition-all"
           />
         </div>
 
@@ -257,7 +257,7 @@ export default function SelfUpdateInput({ brainBuff = false, onResult }: SelfUpd
             onChange={(e) => setIsSuccess(e.target.checked)}
             className="w-4 h-4 rounded bg-gray-900 border-gray-700 text-purple-500 focus:ring-purple-500 focus:ring-opacity-25"
           />
-          <label htmlFor="successCheckbox" className="ml-2 text-gray-300 font-bold select-none cursor-pointer">
+          <label htmlFor="successCheckbox" className="ml-2 text-gray-300 font-bold select-none cursor-pointer text-xs">
             本日の課題をすべて達成した
           </label>
         </div>
@@ -265,7 +265,7 @@ export default function SelfUpdateInput({ brainBuff = false, onResult }: SelfUpd
 
       <button
         onClick={handleSubmitPDCA}
-        className="w-full bg-purple-600 hover:bg-purple-500 text-white font-black py-2.5 rounded-xl transition-all flex-shrink-0"
+        className="w-full min-h-[44px] bg-purple-600 hover:bg-purple-500 text-white font-black py-2.5 rounded-xl transition-all flex-shrink-0 text-sm shadow-md active:scale-95"
       >
         PDCAログを一時保存
       </button>

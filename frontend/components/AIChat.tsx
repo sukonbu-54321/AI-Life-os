@@ -99,13 +99,13 @@ export default function AIChat({
   };
 
   return (
-    <div className="p-6 border-2 border-cyan-500 border-opacity-30 bg-black bg-opacity-20 rounded-2xl shadow-xl w-full max-w-md h-[430px] flex flex-col justify-between relative">
-      <div className="flex-shrink-0">
-        <h2 className="text-xl font-black text-cyan-400 tracking-tighter flex items-center mb-1">
-          <span className="mr-2">🧠</span> AI STRATEGIC COUNSEL
+    <div className="p-4 sm:p-5 border-2 border-cyan-500/30 bg-black/25 rounded-2xl shadow-xl w-full h-full min-h-[300px] flex flex-col justify-between relative">
+      <div className="shrink-0">
+        <h2 className="text-sm sm:text-base font-black text-cyan-400 tracking-tighter flex items-center mb-1">
+          <span className="mr-1.5">🧠</span> AI STRATEGIC COUNSEL
         </h2>
         {/* フブキの壁打ち状態表示 */}
-        <p className="text-[10px] text-gray-300 font-bold bg-cyan-950/40 p-2 rounded-lg border border-cyan-900/30 mb-2 leading-relaxed">
+        <p className="text-[10px] text-gray-300 font-bold bg-cyan-950/40 p-1.5 sm:p-2 rounded-lg border border-cyan-900/30 mb-2 leading-relaxed">
           🦊 「すこんぶさん、現在の貯金ペースは{kakeiboStatus === "順調！" ? "120%順調" : "要警戒"}！今日の脳バフ状態：
           <span className={`ml-1 px-1.5 py-0.5 rounded font-black ${brainBuff ? 'bg-orange-500 text-black animate-pulse' : 'bg-gray-800 text-gray-400'}`}>
             {brainBuff ? '活性化中 🔥' : '通常'}

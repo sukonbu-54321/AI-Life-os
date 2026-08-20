@@ -401,7 +401,7 @@ export default function HealthPage() {
                             📸 食事記録画像あり
                           </span>
                           <a 
-                            href={`http://127.0.0.1:8006/api/v1/status/image/${item.id}`}
+                            href={`${process.env.NEXT_PUBLIC_HEALTH_API_URL || "http://127.0.0.1:8006"}/api/v1/status/image/${item.id}`}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="text-[10px] text-rose-400 hover:text-rose-300 font-bold transition-colors"
@@ -427,7 +427,7 @@ export default function HealthPage() {
                 history.filter(item => item.has_image).map((item) => (
                   <div key={item.id} className="relative aspect-square bg-slate-950 border border-white/5 rounded-xl overflow-hidden group shadow">
                     <img 
-                      src={`http://127.0.0.1:8006/api/v1/status/image/${item.id}`} 
+                      src={`${process.env.NEXT_PUBLIC_HEALTH_API_URL || "http://127.0.0.1:8006"}/api/v1/status/image/${item.id}`} 
                       alt={`Food ${item.date}`}
                       className="object-cover w-full h-full group-hover:scale-110 transition-transform duration-300"
                       loading="lazy"

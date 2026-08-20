@@ -175,7 +175,7 @@ async def fetch_kakeibo_summary(client: httpx.AsyncClient, base_defense_balance:
         "monthly_budget": 100000,
         "total_spent": 0,
         "remaining_budget": 100000,
-        "status": "取得失敗",
+        "status": "未計測",
         "free_defense_balance": base_defense_balance,
         "survival_runway": 5.4
     }
@@ -246,7 +246,14 @@ async def get_dashboard_summary(
     else:
         theoretical_progress = 100.0
 
-    remaining_days = max(0, (end_dt - now).days)
+    # 目標期日（Vision）に対する正確な残日数カウントダウン計算
+    if latest_vision and latest_vision.target_date:
+        vision_target_dt = latest_vision.target_date
+    else:
+        vision_target_dt = datetime(2028, 4, 1, 0, 0, 0)
+    
+    diff_sec = (vision_target_dt - now).total_seconds()
+    remaining_days = max(0, int(diff_sec // 86400) if diff_sec >= 0 else 0)
 
     # 2. 各個別スポークから最新のログデータを「並行」且つ「単一クライアント」で非同期取得
     async with httpx.AsyncClient() as client:
@@ -276,6 +283,45 @@ async def get_dashboard_summary(
             kakeibo_summary,
             routines
         ) = await asyncio.gather(*tasks)
+
+    # 家計簿サマリーがspokeから取得できなかった場合のローカルDB直接集計フォールバック
+    if not kakeibo_summary or kakeibo_summary.get("status") in ["取得失敗", None]:
+        start_of_month = datetime(now.year, now.month, 1)
+        if now.month == 12:
+            end_of_month = datetime(now.year + 1, 1, 1)
+        else:
+            end_of_month = datetime(now.year, now.month + 1, 1)
+        
+        try:
+            tx_stmt = select(func.sum(KakeiboTransaction.amount)).where(
+                KakeiboTransaction.recorded_at >= start_of_month,
+                KakeiboTransaction.recorded_at < end_of_month
+            )
+            local_total_spent = session.exec(tx_stmt).one() or 0
+        except Exception:
+            local_total_spent = 0
+            
+        monthly_budget = 100000
+        remaining_budget = monthly_budget - local_total_spent
+        days_in_month = calendar.monthrange(now.year, now.month)[1]
+        elapsed_days = now.day
+        elapsed_ratio = elapsed_days / days_in_month
+        spent_ratio = local_total_spent / monthly_budget if monthly_budget > 0 else 0
+        
+        status_msg = "未計測" if local_total_spent == 0 else ("順調！" if spent_ratio <= elapsed_ratio else "要警戒！")
+        monthly_cost = local_total_spent if local_total_spent >= 10000 else 10000
+        survival_runway = round(base_defense_balance / monthly_cost, 1)
+        
+        kakeibo_summary = {
+            "monthly_budget": monthly_budget,
+            "total_spent": local_total_spent,
+            "remaining_budget": remaining_budget,
+            "status": status_msg,
+            "free_defense_balance": base_defense_balance,
+            "survival_runway": survival_runway
+        }
+    elif kakeibo_summary.get("total_spent", 0) == 0 and kakeibo_summary.get("status") == "取得失敗":
+        kakeibo_summary["status"] = "未計測"
 
     # 3. イベント取得・進捗計算
     completed_tasks = sum(1 for e in calendar_events if e.get("is_completed", False))
