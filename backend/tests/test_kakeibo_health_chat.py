@@ -19,10 +19,12 @@ def session_fixture():
         except Exception:
             pass
 
+    test_engine.dispose()
     SQLModel.metadata.create_all(test_engine)
     with Session(test_engine) as session:
         yield session
     SQLModel.metadata.drop_all(test_engine)
+    test_engine.dispose()
     
     if os.path.exists(TEST_DB_FILE):
         try:

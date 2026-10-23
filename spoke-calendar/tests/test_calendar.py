@@ -12,6 +12,7 @@ test_engine = create_engine(f"sqlite:///{TEST_DB_FILE}", connect_args={"check_sa
 
 @pytest.fixture(name="session")
 def session_fixture():
+    test_engine.dispose()
     if os.path.exists(TEST_DB_FILE):
         try:
             os.remove(TEST_DB_FILE)
@@ -22,6 +23,7 @@ def session_fixture():
     with Session(test_engine) as session:
         yield session
     SQLModel.metadata.drop_all(test_engine)
+    test_engine.dispose()
     
     if os.path.exists(TEST_DB_FILE):
         try:
