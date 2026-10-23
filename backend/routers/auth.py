@@ -79,11 +79,11 @@ async def login_user(data: LoginRequest, session: Session = Depends(get_session)
 
 @router.post("/guest")
 async def guest_login(session: Session = Depends(get_session)):
-    """ローカル開発用のゲストログイン（本番環境では 403 Forbidden で遮断）"""
-    if os.getenv("ENVIRONMENT", "development").lower() == "production" and os.getenv("ALLOW_GUEST_LOGIN", "false").lower() != "true":
+    """ゲストログイン（DISABLE_GUEST_LOGIN=true が明示されている場合のみ 403 Forbidden で遮断）"""
+    if os.getenv("DISABLE_GUEST_LOGIN", "false").lower() == "true":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="本番環境ではゲストログインは無効化されています。"
+            detail="現在ゲストログインは無効化されています。"
         )
 
     # 既存のすこんぶ/ゲストユーザーを取得、なければ作成またはID=1でトークン発行

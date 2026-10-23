@@ -4,10 +4,10 @@ from fastapi import Request, HTTPException, status
 from utils.auth_helper import decode_jwt_token
 
 def _is_dev_fallback_enabled() -> bool:
-    """開発環境かつ明示的に ALLOW_AUTH_FALLBACK=true が指定されている場合のみフォールバックを許可"""
-    env = os.getenv("ENVIRONMENT", "development").lower()
-    allow_fallback = os.getenv("ALLOW_AUTH_FALLBACK", "false").lower() == "true"
-    return env != "production" and allow_fallback
+    """STRICT_AUTH=true が明示されていない限り、未ログイン/ゲスト利用時のフォールバックを許可"""
+    strict_auth = os.getenv("STRICT_AUTH", "false").lower() == "true"
+    allow_fallback = os.getenv("ALLOW_AUTH_FALLBACK", "true").lower() == "true"
+    return not strict_auth and allow_fallback
 
 def _extract_verified_payload(request: Request) -> dict:
     auth_header = request.headers.get("Authorization")

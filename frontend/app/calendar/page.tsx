@@ -190,12 +190,7 @@ export default function CalendarPage() {
     e.preventDefault();
     if (!routineTitle.trim()) return;
     try {
-      const calendarApiUrl = process.env.NEXT_PUBLIC_CALENDAR_API_URL || "http://127.0.0.1:8002/api/v1";
-      await fetch(`${calendarApiUrl}/calendar/routines`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: routineTitle, target_hour: routineHour, is_completed_today: false, streak_days: 0 })
-      });
+      await calendarService.createRoutine(routineTitle, routineHour);
       setRoutineTitle("");
       await fetchAllData();
     } catch (e) {
@@ -268,10 +263,10 @@ export default function CalendarPage() {
 
   return (
     <div suppressHydrationWarning className="min-h-screen bg-[#0d0e12] text-gray-100 font-mono flex">
-      <div className="flex-1 flex flex-col p-3 sm:p-4 lg:p-6 overflow-y-auto lg:overflow-hidden lg:max-h-screen">
+      <div className="flex-1 flex flex-col p-3 sm:p-4 lg:p-6 overflow-y-auto lg:overflow-hidden lg:h-screen lg:max-h-screen">
         
         {/* トップバー */}
-        <div className="flex flex-col md:flex-row justify-between items-center bg-[#14161d] border border-gray-800 rounded-xl p-3 md:px-6 md:py-4 mb-4 gap-3 shadow-xl">
+        <div className="flex flex-col md:flex-row justify-between items-center bg-[#14161d] border border-gray-800 rounded-xl p-3 md:px-6 md:py-4 mb-4 gap-3 shadow-xl shrink-0">
           <div className="flex flex-col sm:flex-row items-center gap-3 sm:gap-6 w-full md:w-auto text-center sm:text-left">
             <h1 className="text-lg lg:text-xl font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-orange-400 to-amber-500 uppercase">
               カレンダー
@@ -296,9 +291,9 @@ export default function CalendarPage() {
           </div>
         </div>
 
-        <div className="flex-1 grid grid-cols-1 lg:grid-cols-4 gap-4 lg:gap-6 overflow-visible lg:overflow-hidden">
+        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-4 gap-4 lg:gap-6 overflow-visible lg:overflow-hidden">
           {/* 左サイドバー: 目標設定 ＆ 毎日の習慣 */}
-          <div className="col-span-1 flex flex-col gap-4 lg:gap-6 overflow-visible lg:overflow-y-auto">
+          <div className="col-span-1 flex flex-col gap-4 lg:gap-6 min-h-0 overflow-visible lg:overflow-y-auto">
             
             {/* 設定した目標パネル */}
             <div className="bg-[#14161d] border border-gray-800 rounded-xl p-4 shadow-lg">
@@ -434,10 +429,10 @@ export default function CalendarPage() {
           </div>
 
           {/* 右メイングリッド */}
-          <div className="col-span-1 lg:col-span-3 bg-[#14161d] border border-gray-800 rounded-xl p-3 sm:p-4 lg:p-6 shadow-xl flex flex-col overflow-hidden">
+          <div className="col-span-1 lg:col-span-3 bg-[#14161d] border border-gray-800 rounded-xl p-3 sm:p-4 lg:p-6 shadow-xl flex flex-col h-full min-h-0 overflow-hidden">
             
             {/* カレンダーヘッダーナビ */}
-            <div className="flex flex-col sm:flex-row justify-between items-center gap-2 mb-3 border-b border-gray-800 pb-2">
+            <div className="flex flex-col sm:flex-row justify-between items-center gap-2 mb-3 border-b border-gray-800 pb-2 shrink-0">
               <div className="flex items-center gap-3">
                 <button onClick={() => {
                   const d = new Date(selectedDate);
@@ -462,9 +457,9 @@ export default function CalendarPage() {
             </div>
 
             {/* カレンダー表示エリア */}
-            <div className="flex-1 overflow-y-auto">
+            <div className={`flex-1 min-h-0 flex flex-col ${viewMode === "day" ? "overflow-y-auto" : "overflow-hidden"}`}>
               {loading ? (
-                <div className="text-center py-20 text-xs text-orange-500/50 animate-pulse">データを読み込み中...</div>
+                <div className="flex-1 flex items-center justify-center text-xs text-orange-500/50 animate-pulse">データを読み込み中...</div>
               ) : viewMode === "day" ? (
                 
                 // --- 日ビュー ---
@@ -503,30 +498,34 @@ export default function CalendarPage() {
                 </div>
               ) : viewMode === "week" ? (
                 
-                // --- 週ビュー ---
-                <div className="w-full">
-                  <div className="grid grid-cols-7 gap-1 sm:gap-2 h-full min-h-[400px]">
+                // --- 週ビュー（枠内フル活用） ---
+                <div className="w-full flex-1 min-h-0 flex flex-col">
+                  <div className="grid grid-cols-7 gap-1.5 sm:gap-2 flex-1 h-full min-h-[460px] lg:min-h-0">
                     {weekDays.map((day, i) => {
                       const dateStr = getDateKey(day); const isToday = dateStr === getDateKey(new Date());
                       const isHoliday = !!holidays[dateStr]; const dayItems = getFilteredItems(dateStr);
 
                       return (
-                        <div key={i} className={`bg-[#181a24] border rounded-lg p-1 sm:p-2 flex flex-col min-h-[300px] ${isToday ? "border-orange-500 bg-orange-950/5" : "border-gray-800"}`}>
-                          <div className="text-center border-b border-gray-800 pb-1 mb-1.5 flex flex-col items-center">
-                            <span className={`text-[10px] font-bold ${i === 0 || isHoliday ? "text-red-400" : i === 6 ? "text-blue-400" : "text-gray-500"}`}>
+                        <div
+                          key={i}
+                          onClick={() => openNewModal(dateStr)}
+                          className={`bg-[#181a24] border rounded-lg p-1.5 sm:p-2.5 flex flex-col h-full min-h-[360px] lg:min-h-0 cursor-pointer transition hover:border-gray-700 ${isToday ? "border-orange-500 bg-orange-950/5" : "border-gray-800"}`}
+                        >
+                          <div className="text-center border-b border-gray-800 pb-1.5 mb-2 flex flex-col items-center shrink-0">
+                            <span className={`text-[10px] sm:text-xs font-bold ${i === 0 || isHoliday ? "text-red-400" : i === 6 ? "text-blue-400" : "text-gray-500"}`}>
                               {["日", "月", "火", "水", "木", "金", "土"][i]}
                             </span>
-                            <span className={`text-xs font-black ${isToday ? "text-orange-400" : "text-white"}`}>{day.getDate()}</span>
-                            {isHoliday && <span className="text-[7px] sm:text-[8px] text-red-500 font-bold truncate w-full">{holidays[dateStr]}</span>}
+                            <span className={`text-sm sm:text-base font-black ${isToday ? "text-orange-400" : "text-white"}`}>{day.getDate()}</span>
+                            {isHoliday && <span className="text-[7px] sm:text-[9px] text-red-500 font-bold truncate w-full">{holidays[dateStr]}</span>}
                           </div>
-                          <div className="flex-1 space-y-1 overflow-y-auto" onClick={() => openNewModal(dateStr)}>
+                          <div className="flex-1 min-h-0 space-y-1.5 overflow-y-auto pr-0.5">
                             {dayItems.map(item => (
-                              <div key={item.id} onClick={(e) => { e.stopPropagation(); openEditModal(item); }} className={`p-1 sm:p-1.5 rounded border text-[10px] flex flex-col gap-0.5 cursor-pointer transition ${item.is_completed ? "bg-gray-950 border-gray-900 opacity-30" : item.type === "event" ? "bg-orange-950/40 border-orange-500/20 text-orange-300" : "bg-blue-950/40 border-blue-500/20 text-blue-300"}`}>
-                                <div className="flex justify-between items-start gap-0.5">
+                              <div key={item.id} onClick={(e) => { e.stopPropagation(); openEditModal(item); }} className={`p-1.5 sm:p-2 rounded-md border text-[10px] sm:text-xs flex flex-col gap-0.5 cursor-pointer transition ${item.is_completed ? "bg-gray-950 border-gray-900 opacity-30" : item.type === "event" ? "bg-orange-950/40 border-orange-500/20 text-orange-300" : "bg-blue-950/40 border-blue-500/20 text-blue-300"}`}>
+                                <div className="flex justify-between items-start gap-1">
                                   <span className={`truncate flex-1 ${item.is_completed ? "line-through text-gray-600" : "font-bold text-gray-200"}`}>{item.title}</span>
-                                  <button onClick={(e) => toggleComplete(item.id, e)} className="w-3 h-3 border border-current flex items-center justify-center rounded text-[7px] flex-shrink-0">{item.is_completed ? "✓" : ""}</button>
+                                  <button onClick={(e) => toggleComplete(item.id, e)} className="w-3.5 h-3.5 border border-current flex items-center justify-center rounded text-[8px] flex-shrink-0">{item.is_completed ? "✓" : ""}</button>
                                 </div>
-                                <span className="text-[8px] text-gray-500">{new Date(item.start_time).getHours()}:00</span>
+                                <span className="text-[9px] text-gray-500">{new Date(item.start_time).getHours()}:00</span>
                               </div>
                             ))}
                           </div>
@@ -537,62 +536,64 @@ export default function CalendarPage() {
                 </div>
               ) : (
                 
-                // --- 月ビュー（日、月、火、水、木、金、土／スマホ横スライドなし） ---
-                <div className="w-full">
-                  <div className="flex flex-col gap-1 w-full min-h-[380px]">
+                // --- 月ビュー（枠内フル活用・日〜土 7列） ---
+                <div className="w-full flex-1 min-h-0 flex flex-col">
+                  <div className="flex-1 h-full min-h-[480px] lg:min-h-0 flex flex-col gap-1 sm:gap-1.5 w-full">
                     {/* 曜日ヘッダー: 日, 月, 火, 水, 木, 金, 土 */}
-                    <div className="grid grid-cols-7 text-center text-[10px] sm:text-xs font-bold text-gray-400 border-b border-gray-800 pb-1">
+                    <div className="grid grid-cols-7 text-center text-[10px] sm:text-xs font-bold text-gray-400 border-b border-gray-800 pb-1.5 shrink-0">
                       {["日", "月", "火", "水", "木", "金", "土"].map((d, i) => (
                         <div key={i} className={i === 0 ? "text-red-400" : i === 6 ? "text-blue-400" : ""}>{d}</div>
                       ))}
                     </div>
-                    {/* 各週のレンダー */}
-                    {monthWeeks.map((week, wi) => (
-                      <div key={wi} className="grid grid-cols-7 gap-0.5 sm:gap-1 flex-1 min-h-[55px] sm:min-h-[70px]">
-                        {week.map((day, di) => {
-                          const dateStr = getDateKey(day); 
-                          const isCurrentMonth = day.getMonth() === selectedDate.getMonth();
-                          const isToday = dateStr === getDateKey(new Date()); 
-                          const isHoliday = !!holidays[dateStr]; 
-                          const dayItems = getFilteredItems(dateStr);
+                    {/* 各週のレンダー（縦幅いっぱいに均等配分） */}
+                    <div className="flex-1 min-h-0 flex flex-col gap-1 sm:gap-1.5">
+                      {monthWeeks.map((week, wi) => (
+                        <div key={wi} className="grid grid-cols-7 gap-1 sm:gap-1.5 flex-1 min-h-[70px] lg:min-h-0">
+                          {week.map((day, di) => {
+                            const dateStr = getDateKey(day); 
+                            const isCurrentMonth = day.getMonth() === selectedDate.getMonth();
+                            const isToday = dateStr === getDateKey(new Date()); 
+                            const isHoliday = !!holidays[dateStr]; 
+                            const dayItems = getFilteredItems(dateStr);
 
-                          return (
-                            <div 
-                              key={di} 
-                              onClick={() => openNewModal(dateStr)} 
-                              className={`bg-[#181a24] border rounded-md sm:rounded-lg p-0.5 sm:p-1 flex flex-col justify-between overflow-hidden cursor-pointer transition ${isToday ? "border-orange-500 bg-orange-950/10" : "border-gray-900/80"} ${!isCurrentMonth ? "opacity-25" : ""}`}
-                            >
-                              <div className="flex justify-between items-center px-0.5">
-                                <span className={`text-[9px] sm:text-[11px] font-bold ${isToday ? "text-orange-400" : !isCurrentMonth ? "text-gray-700" : di === 0 || isHoliday ? "text-red-400" : di === 6 ? "text-blue-400" : "text-gray-300"}`}>
-                                  {day.getDate()}
-                                </span>
-                                {isHoliday && isCurrentMonth && (
-                                  <span className="text-[6px] sm:text-[7px] text-red-400 font-bold truncate max-w-[28px] sm:max-w-[45px]">
-                                    {holidays[dateStr]}
+                            return (
+                              <div 
+                                key={di} 
+                                onClick={() => openNewModal(dateStr)} 
+                                className={`bg-[#181a24] border rounded-md sm:rounded-lg p-1 sm:p-2 flex flex-col justify-between h-full min-h-0 overflow-hidden cursor-pointer transition hover:border-gray-700 ${isToday ? "border-orange-500 bg-orange-950/10" : "border-gray-900/80"} ${!isCurrentMonth ? "opacity-25" : ""}`}
+                              >
+                                <div className="flex justify-between items-center px-0.5 shrink-0">
+                                  <span className={`text-[10px] sm:text-xs font-bold ${isToday ? "text-orange-400" : !isCurrentMonth ? "text-gray-700" : di === 0 || isHoliday ? "text-red-400" : di === 6 ? "text-blue-400" : "text-gray-300"}`}>
+                                    {day.getDate()}
                                   </span>
-                                )}
+                                  {isHoliday && isCurrentMonth && (
+                                    <span className="text-[7px] sm:text-[9px] text-red-400 font-bold truncate max-w-[36px] sm:max-w-[70px]">
+                                      {holidays[dateStr]}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex-1 min-h-0 overflow-y-auto space-y-1 mt-1">
+                                  {dayItems.slice(0, 3).map(item => (
+                                    <div 
+                                      key={item.id} 
+                                      onClick={(e) => { e.stopPropagation(); openEditModal(item); }} 
+                                      className={`text-[8px] sm:text-[10px] px-1 sm:px-1.5 py-0.5 rounded border truncate ${item.is_completed ? "bg-gray-950 border-gray-900 text-gray-600 line-through" : item.type === "event" ? "bg-orange-950/40 border-orange-500/20 text-orange-300" : "bg-blue-950/40 border-blue-500/20 text-blue-300"}`}
+                                    >
+                                      {item.title}
+                                    </div>
+                                  ))}
+                                  {dayItems.length > 3 && (
+                                    <div className="text-[8px] sm:text-[9px] text-gray-500 text-center font-sans">
+                                      +{dayItems.length - 3}
+                                    </div>
+                                  )}
+                                </div>
                               </div>
-                              <div className="flex-1 overflow-hidden space-y-0.5 mt-0.5">
-                                {dayItems.slice(0, 2).map(item => (
-                                  <div 
-                                    key={item.id} 
-                                    onClick={(e) => { e.stopPropagation(); openEditModal(item); }} 
-                                    className={`text-[8px] sm:text-[9px] px-0.5 sm:px-1 py-0.5 rounded border truncate ${item.is_completed ? "bg-gray-950 border-gray-900 text-gray-600 line-through" : item.type === "event" ? "bg-orange-950/40 border-orange-500/20 text-orange-300" : "bg-blue-950/40 border-blue-500/20 text-blue-300"}`}
-                                  >
-                                    {item.title}
-                                  </div>
-                                ))}
-                                {dayItems.length > 2 && (
-                                  <div className="text-[7px] sm:text-[8px] text-gray-500 text-center font-sans">
-                                    +{dayItems.length - 2}
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ))}
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 </div>
               )}

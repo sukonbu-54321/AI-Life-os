@@ -39,9 +39,9 @@ def _decode_jwt_token(token: str) -> Optional[dict]:
         return None
 
 def _is_dev_fallback_enabled() -> bool:
-    env = os.getenv("ENVIRONMENT", "development").lower()
-    allow_fallback = os.getenv("ALLOW_AUTH_FALLBACK", "false").lower() == "true"
-    return env != "production" and allow_fallback
+    strict_auth = os.getenv("STRICT_AUTH", "false").lower() == "true"
+    allow_fallback = os.getenv("ALLOW_AUTH_FALLBACK", "true").lower() == "true"
+    return not strict_auth and allow_fallback
 
 def get_current_user_id(request: Request) -> int:
     """

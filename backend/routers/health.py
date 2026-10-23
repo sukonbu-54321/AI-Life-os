@@ -103,7 +103,11 @@ class LifeStatusLogUpload(BaseModel):
 # 画像ファイル保存用ディレクトリ設定 (backend/static/uploads)
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UPLOAD_DIR = os.path.join(BASE_DIR, "static", "uploads")
-os.makedirs(UPLOAD_DIR, exist_ok=True)
+try:
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+except OSError:
+    UPLOAD_DIR = "/tmp/static/uploads"
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 @router.post("/status/upload-image")
 async def upload_status_image(request: Request, file: UploadFile = File(...)):
