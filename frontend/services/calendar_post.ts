@@ -1,5 +1,26 @@
 // frontend/services/calendar_post.ts
-const BASE_URL = process.env.NEXT_PUBLIC_CALENDAR_API_URL || "http://127.0.0.1:8002/api/v1";
+const rawBaseUrl = (
+  process.env.NEXT_PUBLIC_CALENDAR_API_URL ||
+  process.env.NEXT_PUBLIC_API_BASE_URL ||
+  "http://127.0.0.1:8002"
+).replace(/\/+$/, "");
+
+// 環境変数に /api/v1 が含まれていても含まれていなくても正規化する
+const BASE_URL = rawBaseUrl.endsWith("/api/v1") ? rawBaseUrl : `${rawBaseUrl}/api/v1`;
+
+function getAuthHeaders(includeJsonContentType = false): HeadersInit {
+  const headers: Record<string, string> = {};
+  if (includeJsonContentType) {
+    headers["Content-Type"] = "application/json";
+  }
+  if (typeof window !== "undefined") {
+    const token = localStorage.getItem("my_life_os_token");
+    if (token) {
+      headers["Authorization"] = `Bearer ${token}`;
+    }
+  }
+  return headers;
+}
 
 export interface CalendarEventCreate {
   title: string;
@@ -48,7 +69,9 @@ export const calendarService = {
       if (startDate) url.searchParams.append("start_date", startDate);
       if (endDate) url.searchParams.append("end_date", endDate);
       
-      const res = await fetch(url.toString());
+      const res = await fetch(url.toString(), {
+        headers: getAuthHeaders(false),
+      });
       if (!res.ok) await handleError(res, "Failed to fetch calendar events");
       return await res.json();
     } catch (e) {
@@ -60,7 +83,7 @@ export const calendarService = {
   async createEvent(event: CalendarEventCreate): Promise<CalendarEvent> {
     const res = await fetch(`${BASE_URL}/calendar`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getAuthHeaders(true),
       body: JSON.stringify(event),
     });
     if (!res.ok) await handleError(res, "Failed to create event");
@@ -70,6 +93,7 @@ export const calendarService = {
   async toggleStatus(eventId: number): Promise<CalendarEvent> {
     const res = await fetch(`${BASE_URL}/calendar/${eventId}`, {
       method: "PATCH",
+      headers: getAuthHeaders(false),
     });
     if (!res.ok) await handleError(res, "Failed to toggle event status");
     return res.json();
@@ -78,7 +102,7 @@ export const calendarService = {
   async updateEvent(eventId: number, event: CalendarEventCreate): Promise<CalendarEvent> {
     const res = await fetch(`${BASE_URL}/calendar/${eventId}`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: getAuthHeaders(true),
       body: JSON.stringify(event),
     });
     if (!res.ok) await handleError(res, "Failed to update event");
@@ -88,13 +112,16 @@ export const calendarService = {
   async deleteEvent(eventId: number): Promise<void> {
     const res = await fetch(`${BASE_URL}/calendar/${eventId}`, {
       method: "DELETE",
+      headers: getAuthHeaders(false),
     });
     if (!res.ok) await handleError(res, "Failed to delete event");
   },
 
   async getRoutines(): Promise<Routine[]> {
     try {
-      const res = await fetch(`${BASE_URL}/calendar/routines`);
+      const res = await fetch(`${BASE_URL}/calendar/routines`, {
+        headers: getAuthHeaders(false),
+      });
       if (!res.ok) await handleError(res, "Failed to fetch routines");
       return await res.json();
     } catch (e) {
@@ -106,7 +133,7 @@ export const calendarService = {
   async createRoutine(title: string): Promise<Routine> {
     const res = await fetch(`${BASE_URL}/calendar/routines`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getAuthHeaders(true),
       body: JSON.stringify({ title, is_completed_today: false, streak_days: 0 }),
     });
     if (!res.ok) await handleError(res, "Failed to create routine");
@@ -116,6 +143,7 @@ export const calendarService = {
   async toggleRoutine(routineId: number): Promise<Routine> {
     const res = await fetch(`${BASE_URL}/calendar/routines/${routineId}/check`, {
       method: "PATCH",
+      headers: getAuthHeaders(false),
     });
     if (!res.ok) await handleError(res, "Failed to toggle routine");
     return res.json();
@@ -124,6 +152,7 @@ export const calendarService = {
   async deleteRoutine(routineId: number): Promise<void> {
     const res = await fetch(`${BASE_URL}/calendar/routines/${routineId}`, {
       method: "DELETE",
+      headers: getAuthHeaders(false),
     });
     if (!res.ok) await handleError(res, "Failed to delete routine");
   }

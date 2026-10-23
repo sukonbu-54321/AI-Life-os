@@ -1,5 +1,5 @@
 // frontend/public/sw.js
-const CACHE_NAME = 'my-life-os-cache-v1';
+const CACHE_NAME = 'my-life-os-cache-v2';
 const ASSETS_TO_CACHE = [
   '/',
   '/favicon.ico',
@@ -35,16 +35,20 @@ self.addEventListener('activate', (event) => {
 
 // フェッチ要求に対するキャッシュファースト/ネットワークフォールバック戦略
 self.addEventListener('fetch', (event) => {
-  // APIリクエストや外部通信はキャッシュせず、ネットワークへ直接通す
-  if (event.request.url.includes('/api/v1/')) {
+  // Cache API は GET メソッドのみサポートするため、HEAD/POST 等や API 通信、非 HTTP スキームは除外して直接ネットワークへ通す
+  if (
+    event.request.method !== 'GET' ||
+    !event.request.url.startsWith('http') ||
+    event.request.url.includes('/api/v1/')
+  ) {
     return;
   }
 
   event.respondWith(
     fetch(event.request)
       .then((response) => {
-        // レスポンスが正常ならクローンしてキャッシュを更新
-        if (response.status === 200) {
+        // 同一オリジンかつ正常な GET レスポンスのみクローンしてキャッシュを更新
+        if (response && response.status === 200 && response.type === 'basic') {
           const responseClone = response.clone();
           caches.open(CACHE_NAME).then((cache) => {
             cache.put(event.request, responseClone);

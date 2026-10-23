@@ -1,5 +1,11 @@
 # 🚀 AI Life-OS
 
+[![AI Life-OS CI Pipeline](https://github.com/sukonbu-54321/My-life-os/actions/workflows/ci.yml/badge.svg)](https://github.com/sukonbu-54321/My-life-os/actions/workflows/ci.yml)
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-009688?logo=fastapi&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-App_Router-000000?logo=next.js&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-4169E1?logo=postgresql&logoColor=white)
+
 **「意志力に頼らず、目標達成への最短ルートを自動算出・提案する統合ライフマネジメント基盤」**
 
 AI Life-OS は、日々の行動ログ（健康・睡眠・家計簿・自己投資PDCA・思考メモ・カレンダー）を単一の信頼源（Single Source of Truth）に集約し、目標期日からの逆算アルゴリズムとLLM（Gemini API / Ollama）を組み合わせて**「今日最も取り組むべき一歩（The One Thing）」**をリアルタイムに提案する Web アプリケーションです。

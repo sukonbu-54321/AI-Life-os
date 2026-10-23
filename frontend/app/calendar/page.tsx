@@ -61,10 +61,17 @@ export default function CalendarPage() {
       }
 
       const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000";
+      const summaryHeaders: HeadersInit = { "Content-Type": "application/json" };
+      if (typeof window !== "undefined") {
+        const token = localStorage.getItem("my_life_os_token");
+        if (token) {
+          summaryHeaders["Authorization"] = `Bearer ${token}`;
+        }
+      }
       const [fetchedEvents, fetchedRoutines, summaryRes] = await Promise.all([
         calendarService.getEvents(sd, ed),
         calendarService.getRoutines(),
-        fetch(`${apiBaseUrl}/api/v1/summary?base_defense_balance=${savedBase}`)
+        fetch(`${apiBaseUrl}/api/v1/summary?base_defense_balance=${savedBase}`, { headers: summaryHeaders })
           .then((res) => res.ok ? res.json() : { success: false, data: null })
           .catch((e) => {
             console.warn("サマリー取得失敗", e);

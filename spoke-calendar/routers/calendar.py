@@ -8,9 +8,10 @@ from dependencies import get_current_user_id
 
 router = APIRouter(prefix="/calendar", tags=["Calendar"])
 
-@router.post("/", response_model=CalendarEvent, status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=CalendarEvent, status_code=status.HTTP_201_CREATED)
+@router.post("/", response_model=CalendarEvent, status_code=status.HTTP_201_CREATED, include_in_schema=False)
 async def create_event(event_data: CalendarEventCreate, session: Session = Depends(get_session), user_id: int = Depends(get_current_user_id)):
-    """イベントの新規登録"""
+    """イベントの新規登録（末尾スラッシュ有無の両方に対応）"""
     db_event = CalendarEvent.model_validate(event_data)
     db_event.user_id = user_id
     session.add(db_event)
@@ -22,14 +23,15 @@ async def create_event(event_data: CalendarEventCreate, session: Session = Depen
         raise HTTPException(status_code=500, detail="Database transaction failed")
     return db_event
 
-@router.get("/", response_model=List[CalendarEvent])
+@router.get("", response_model=List[CalendarEvent])
+@router.get("/", response_model=List[CalendarEvent], include_in_schema=False)
 async def get_events(
     start_date: Optional[str] = None, 
     end_date: Optional[str] = None, 
     session: Session = Depends(get_session),
     user_id: int = Depends(get_current_user_id)
 ):
-    """イベントの取得（期間指定可能に拡張）"""
+    """イベントの取得（期間指定可能に拡張・末尾スラッシュ有無の両方に対応）"""
     statement = select(CalendarEvent).where(CalendarEvent.user_id == user_id)
     if start_date:
         statement = statement.where(CalendarEvent.start_time >= start_date)
