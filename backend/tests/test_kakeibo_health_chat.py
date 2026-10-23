@@ -34,7 +34,10 @@ def session_fixture():
 def client_fixture(session):
     def get_session_override():
         return session
+    from dependencies import get_current_user_id, get_current_username
     app.dependency_overrides[get_session] = get_session_override
+    app.dependency_overrides[get_current_user_id] = lambda: 1
+    app.dependency_overrides[get_current_username] = lambda: "すこんぶ"
     client = TestClient(app)
     yield client
     app.dependency_overrides.clear()

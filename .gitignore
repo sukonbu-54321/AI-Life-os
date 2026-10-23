@@ -2,15 +2,20 @@
 
 # --- セキュリティ（絶対に漏らしてはいけない） ---
 .env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-.env.example
+.env.*
+!.env.example
 *.pem
 *.key
 *.db
+*.sqlite
+*.sqlite3
 
+# --- パッケージ・アーカイブ・アップロードデータ ---
+*.zip
+*.tar.gz
+backend/static/uploads/
+spoke-health/static/uploads/
+backend/data/
 
 # --- Python / Backend（再生成可能な巨大ファイル） ---
 __pycache__/
@@ -21,14 +26,14 @@ venv/
 ENV/
 build/
 dist/
-.env
 *.egg-info/
+.pytest_cache/
 
 # --- Next.js / Frontend（ビルド成果物と依存関係） ---
 node_modules/
 .next/
 out/
-build/
+*.tsbuildinfo
 .DS_Store
 *.log
 agents.md
@@ -41,5 +46,6 @@ readme.md
 # --- エディタ・OS設定（個人の好みに依存するもの） ---
 .vscode/
 .idea/
+*.swp
 .swp
 Thumbs.db

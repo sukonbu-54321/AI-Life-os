@@ -88,7 +88,7 @@ async def record_health(health_data: HealthCreate, session: Session = Depends(ge
     except Exception as e:
         session.rollback()
         print(f"Health Save Error: {e}")
-        raise HTTPException(status_code=500, detail=f"健康記録の保存に失敗しました。詳細: {str(e)}")
+        raise HTTPException(status_code=500, detail="健康記録の保存に失敗しました。")
 
 # 新規追加用: フロントエンド画像アップロード対応のPydanticモデル
 class LifeStatusLogUpload(BaseModel):
@@ -197,7 +197,7 @@ async def upsert_life_status(data: LifeStatusLogUpload, session: Session = Depen
     except Exception as e:
         session.rollback()
         print(f"LifeStatus Upsert Error: {e}")
-        raise HTTPException(status_code=500, detail=f"ライフログの保存に失敗しました。詳細: {str(e)}")
+        raise HTTPException(status_code=500, detail="ライフログの保存に失敗しました。")
 
 # 画像バイナリデータの読み込みエンドポイント（リダイレクト対応）
 @router.get("/status/image/{log_id}")

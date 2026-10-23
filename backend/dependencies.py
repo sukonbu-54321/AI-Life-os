@@ -1,44 +1,44 @@
 # backend/dependencies.py
-from fastapi import Request
+import os
+from fastapi import Request, HTTPException, status
 from utils.auth_helper import decode_jwt_token
+
+def _is_dev_fallback_enabled() -> bool:
+    """開発環境かつ明示的に ALLOW_AUTH_FALLBACK=true が指定されている場合のみフォールバックを許可"""
+    env = os.getenv("ENVIRONMENT", "development").lower()
+    allow_fallback = os.getenv("ALLOW_AUTH_FALLBACK", "false").lower() == "true"
+    return env != "production" and allow_fallback
+
+def _extract_verified_payload(request: Request) -> dict:
+    auth_header = request.headers.get("Authorization")
+    if auth_header:
+        parts = auth_header.split(" ")
+        if len(parts) == 2 and parts[0].lower() == "bearer":
+            token = parts[1]
+            payload = decode_jwt_token(token)
+            if payload and "user_id" in payload:
+                return payload
+
+    if _is_dev_fallback_enabled():
+        return {"user_id": 1, "username": "すこんぶ"}
+
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="認証トークンが無効または不足しています。ログインしてください。",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
 
 def get_current_user_id(request: Request) -> int:
     """
     HTTPヘッダーの Authorization: Bearer <Token> からJWTトークンを抽出し、
-    検証して user_id を返す。トークンがない場合は開発用フォールバックとして 1 を返す。
+    検証して user_id を返す。正規トークンがない場合は 401 Unauthorized を送出する。
     """
-    auth_header = request.headers.get("Authorization")
-    if not auth_header:
-        return 1
-        
-    try:
-        parts = auth_header.split(" ")
-        if len(parts) != 2 or parts[0].lower() != "bearer":
-            return 1
-        token = parts[1]
-        payload = decode_jwt_token(token)
-        if not payload:
-            return 1
-        return int(payload.get("user_id", 1))
-    except Exception:
-        return 1
+    payload = _extract_verified_payload(request)
+    return int(payload.get("user_id", 1))
 
 def get_current_username(request: Request) -> str:
     """
-    JWTトークンから認証済みのユーザー名を返す。トークンがない場合はデフォルトの 'すこんぶ' を返す。
+    JWTトークンから認証済みのユーザー名を返す。正規トークンがない場合は 401 Unauthorized を送出する。
     """
-    auth_header = request.headers.get("Authorization")
-    if not auth_header:
-        return "すこんぶ"
-        
-    try:
-        parts = auth_header.split(" ")
-        if len(parts) != 2 or parts[0].lower() != "bearer":
-            return "すこんぶ"
-        token = parts[1]
-        payload = decode_jwt_token(token)
-        if not payload:
-            return "すこんぶ"
-        return str(payload.get("username", "すこんぶ"))
-    except Exception:
-        return "すこんぶ"
+    payload = _extract_verified_payload(request)
+    return str(payload.get("username", "すこんぶ"))

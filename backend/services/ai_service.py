@@ -47,7 +47,11 @@ async def call_gemini_api(prompt: str) -> str:
 
     for model in models_to_try:
         try:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={GEMINI_API_KEY}"
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+            headers = {
+                "Content-Type": "application/json",
+                "x-goog-api-key": GEMINI_API_KEY,
+            }
             payload = {
                 "contents": [{"parts": [{"text": prompt}]}],
                 "generationConfig": {
@@ -56,9 +60,8 @@ async def call_gemini_api(prompt: str) -> str:
                     "maxOutputTokens": 1024
                 }
             }
-            # Windows環境でのSSL証明書エラー回避のため verify=False を適用
-            async with httpx.AsyncClient(verify=False, timeout=15.0) as client:
-                res = await client.post(url, json=payload)
+            async with httpx.AsyncClient(verify=True, timeout=15.0) as client:
+                res = await client.post(url, headers=headers, json=payload)
                 if res.status_code == 200:
                     data = res.json()
                     candidates = data.get("candidates", [])

@@ -80,7 +80,7 @@ async def upsert_pdca(data: StudyPDCALogCreate, session: Session = Depends(get_s
     except Exception as e:
         session.rollback()
         print(f"PDCA Upsert Error: {e}")
-        raise HTTPException(status_code=500, detail=f"PDCAの保存に失敗しました。詳細: {str(e)}")
+        raise HTTPException(status_code=500, detail="PDCAの保存に失敗しました。")
 
 @router.get("/self-investment/history")
 async def get_investment_history(limit: int = 50, session: Session = Depends(get_session)):

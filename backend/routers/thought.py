@@ -34,7 +34,7 @@ async def post_thought_chat(request: ChatRequest, username: str = Depends(get_cu
         }
     except Exception as e:
         print(f"Thought Chat Error: {e}")
-        raise HTTPException(status_code=500, detail=f"AI参謀との通信に失敗しました。詳細: {str(e)}")
+        raise HTTPException(status_code=500, detail="AI参謀との通信に失敗しました。")
 
 # Markdown資料・気づき保存エンドポイント（確定ボタン用）
 @router.post("/save", status_code=status.HTTP_201_CREATED)
@@ -57,7 +57,7 @@ async def save_thought_document(
     except Exception as e:
         session.rollback()
         print(f"Save Thought Document Error: {e}")
-        raise HTTPException(status_code=500, detail=f"思考ログの保存に失敗しました。詳細: {str(e)}")
+        raise HTTPException(status_code=500, detail="思考ログの保存に失敗しました。")
 
 # 保存済み思考ログの一覧取得
 @router.get("/documents")

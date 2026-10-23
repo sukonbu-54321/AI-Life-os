@@ -6,15 +6,15 @@ services:
     image: postgres:15-alpine
     container_name: my-life-os-db
     environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres_password
-      POSTGRES_DB: my_life_os
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-my_life_os}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d my_life_os"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-my_life_os}"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -28,8 +28,11 @@ services:
       dockerfile: backend/Dockerfile
     container_name: my-life-os-backend
     environment:
-      DATABASE_URL: postgresql://postgres:postgres_password@db:5432/my_life_os
-      JWT_SECRET_KEY: my-life-os-super-secret-key-12345
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-my_life_os}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY is required in .env}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:3000}
       DB_CONNECT_RETRIES: 5
       DB_CONNECT_RETRY_DELAY: 2.0
       DB_CONNECT_BACKOFF_FACTOR: 2.0
@@ -51,7 +54,9 @@ services:
       dockerfile: spoke-calendar/Dockerfile
     container_name: my-life-os-spoke-calendar
     environment:
-      DATABASE_URL: postgresql://postgres:postgres_password@db:5432/my_life_os
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-my_life_os}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?JWT_SECRET_KEY is required in .env}
+      ENVIRONMENT: ${ENVIRONMENT:-development}
       DB_CONNECT_RETRIES: 5
       DB_CONNECT_RETRY_DELAY: 2.0
     ports:
@@ -69,7 +74,8 @@ services:
       dockerfile: spoke-think/Dockerfile
     container_name: my-life-os-spoke-think
     environment:
-      DATABASE_URL: postgresql://postgres:postgres_password@db:5432/my_life_os
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-my_life_os}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       DB_CONNECT_RETRIES: 5
       DB_CONNECT_RETRY_DELAY: 2.0
     ports:
@@ -87,7 +93,7 @@ services:
       dockerfile: spoke-study/Dockerfile
     container_name: my-life-os-spoke-study
     environment:
-      DATABASE_URL: postgresql://postgres:postgres_password@db:5432/my_life_os
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-my_life_os}
       DB_CONNECT_RETRIES: 5
       DB_CONNECT_RETRY_DELAY: 2.0
     ports:
@@ -105,7 +111,7 @@ services:
       dockerfile: spoke-kakeibo/Dockerfile
     container_name: my-life-os-spoke-kakeibo
     environment:
-      DATABASE_URL: postgresql://postgres:postgres_password@db:5432/my_life_os
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-my_life_os}
       DB_CONNECT_RETRIES: 5
       DB_CONNECT_RETRY_DELAY: 2.0
     ports:
@@ -123,7 +129,7 @@ services:
       dockerfile: spoke-health/Dockerfile
     container_name: my-life-os-spoke-health
     environment:
-      DATABASE_URL: postgresql://postgres:postgres_password@db:5432/my_life_os
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-my_life_os}
       DB_CONNECT_RETRIES: 5
       DB_CONNECT_RETRY_DELAY: 2.0
     ports:

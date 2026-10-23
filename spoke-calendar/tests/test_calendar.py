@@ -31,9 +31,11 @@ def session_fixture():
 
 @pytest.fixture(name="client")
 def client_fixture(session):
+    from dependencies import get_current_user_id
     def get_session_override():
         return session
     app.dependency_overrides[get_session] = get_session_override
+    app.dependency_overrides[get_current_user_id] = lambda: 1
     client = TestClient(app)
     yield client
     app.dependency_overrides.clear()

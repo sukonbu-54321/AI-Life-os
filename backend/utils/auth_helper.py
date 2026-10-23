@@ -5,9 +5,17 @@ import base64
 import json
 import time
 import os
+import secrets
 from typing import Optional
 
-SECRET_KEY = os.getenv("JWT_SECRET_KEY", "my-life-os-super-secret-key-12345")
+ENVIRONMENT = os.getenv("ENVIRONMENT", "development").lower()
+SECRET_KEY = os.getenv("JWT_SECRET_KEY")
+
+if not SECRET_KEY:
+    if ENVIRONMENT == "production":
+        raise RuntimeError("CRITICAL: JWT_SECRET_KEY environment variable is required in production.")
+    # ローカル開発環境で未設定の場合のみ、プロセス起動ごとに安全な乱数を動的生成（ハードコード廃止）
+    SECRET_KEY = secrets.token_urlsafe(32)
 
 # --- パスワードハッシュ化 (PBKDF2-HMAC-SHA256: 依存関係ゼロの安全なハッシュ) ---
 def hash_password(password: str) -> str:

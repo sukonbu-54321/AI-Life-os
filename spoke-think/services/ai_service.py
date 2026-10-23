@@ -15,12 +15,16 @@ async def call_gemini_api(prompt: str) -> str:
     if not GEMINI_API_KEY:
         return ""
     try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={GEMINI_API_KEY}"
+        url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent"
+        headers = {
+            "Content-Type": "application/json",
+            "x-goog-api-key": GEMINI_API_KEY,
+        }
         payload = {
             "contents": [{"parts": [{"text": prompt}]}]
         }
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            res = await client.post(url, json=payload)
+        async with httpx.AsyncClient(verify=True, timeout=15.0) as client:
+            res = await client.post(url, headers=headers, json=payload)
             if res.status_code == 200:
                 data = res.json()
                 text = data["candidates"][0]["content"]["parts"][0]["text"]

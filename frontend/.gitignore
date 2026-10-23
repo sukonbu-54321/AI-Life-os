@@ -3,10 +3,10 @@ node_modules/
 .next/
 out/
 build/
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
 pnpm_error.log
 pnpm_ndjson.log
 *.log

@@ -211,7 +211,7 @@ async def upsert_finance(data: FiveAssetsLogCreate, session: Session = Depends(g
     except Exception as e:
         session.rollback()
         print(f"Finance Upsert Error: {e}")
-        raise HTTPException(status_code=500, detail=f"家計簿ログの保存に失敗しました。詳細: {str(e)}")
+        raise HTTPException(status_code=500, detail="家計簿ログの保存に失敗しました。")
 
 @router.delete("/transaction/{id}")
 async def delete_transaction(id: int, session: Session = Depends(get_session)):

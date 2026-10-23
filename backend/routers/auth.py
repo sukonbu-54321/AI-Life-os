@@ -1,4 +1,5 @@
 # backend/routers/auth.py
+import os
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, select
 from database import get_session
@@ -78,7 +79,13 @@ async def login_user(data: LoginRequest, session: Session = Depends(get_session)
 
 @router.post("/guest")
 async def guest_login(session: Session = Depends(get_session)):
-    """ローカル開発用のゲストログイン（本番環境ではフロント側ボタン非表示または無効化可能）"""
+    """ローカル開発用のゲストログイン（本番環境では 403 Forbidden で遮断）"""
+    if os.getenv("ENVIRONMENT", "development").lower() == "production":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="本番環境ではゲストログインは無効化されています。"
+        )
+
     # 既存のすこんぶ/ゲストユーザーを取得、なければ作成またはID=1でトークン発行
     stmt = select(User).where((User.username == "すこんぶ") | (User.username == "ゲスト"))
     user = session.exec(stmt).first()
@@ -96,4 +103,3 @@ async def guest_login(session: Session = Depends(get_session)):
         "token": token,
         "username": username
     }
-
