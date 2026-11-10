@@ -1,87 +1,80 @@
 # 🚀 AI Life-OS
-
 [![AI Life-OS CI Pipeline](https://github.com/sukonbu-54321/My-life-os/actions/workflows/ci.yml/badge.svg)](https://github.com/sukonbu-54321/My-life-os/actions/workflows/ci.yml)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-009688?logo=fastapi&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-App_Router-000000?logo=next.js&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-4169E1?logo=postgresql&logoColor=white)
 
-**「意志力に頼らず、目標達成への最短ルートを自動算出・提案する統合ライフマネジメント基盤」**
+> **「意志力に頼らず、目標達成への最短ルートを自動計算・提案する統合ライフマネジメント基盤」**
 
-AI Life-OS は、日々の行動ログ（健康・睡眠・家計簿・自己投資PDCA・思考メモ・カレンダー）を単一の信頼源（Single Source of Truth）に集約し、目標期日からの逆算アルゴリズムとLLM（Gemini API / Ollama）を組み合わせて**「今日最も取り組むべき一歩（The One Thing）」**をリアルタイムに提案する Web アプリケーションです。
-
----
+AI Life-OS は、日々の行動ログ（健康・睡眠・家計簿・投資PDCA・思考メモ・カレンダー）を **Single Source of Truth（信頼できる唯一の情報源）** に集約し、目標期日からの逆算アルゴリズムと LLM（Gemini API / Ollama）を組み合わせて、**「今日踏むべき最重要の一歩（The One Thing）」** を提案する Web アプリケーションです。
 
 ## 📌 目次
 
-- [UIギャラリー & 主要機能デモ](#-uiギャラリー--主要機能デモ)
-1. [システム概要 & アーキテクチャ構成図](#1-システム概要--アーキテクチャ構成図)
-2. [こだわった非機能要件（Non-Functional Requirements）](#2-こだわった非機能要件non-functional-requirements)
-3. [技術選定の理由（Why this tech?）](#3-技術選定の理由why-this-tech)
-4. [ディレクトリ構成](#4-ディレクトリ構成)
-5. [ローカル開発環境のセットアップ手順](#5-ローカル開発環境のセットアップ手順)
-6. [テストの実行方法](#6-テストの実行方法)
+1. [UIギャラリー & 主要機能デモ](#-uiギャラリー--主要機能デモ)
+2. [システム概要＆アーキテクチャ構成図](#1-システム概要アーキテクチャ構成図)
+3. [こだわった非機能要件](#2-こだわった非機能要件non-functional-requirements)
+4. [技術選定の理由](#3-技術選定の理由なぜこの技術なのか)
+5. [ディレクトリ構成](#4-ディレクトリ構成)
+6. [ローカル開発環境のセットアップ手順](#5-ローカル開発環境のセットアップ手順)
+7. [テストの実行方法](#6-テストの実行方法)
 
 ---
 
 ## 📸 UIギャラリー & 主要機能デモ
 
 ### 1. コックピット型 HUD ダッシュボード
+
 ![コックピット型 HUD ダッシュボード](images/dashboard_main.png)
 
-- 目標達成日（2028.04）までの逆算カウントダウン・進捗率の可視化
-- 意志力を使わせない「今日いちばん重要なタスク（The One Thing）」の自動提示
+- 目標達成日（2028.04）までの逆算カウントダウンと、進捗率のマラソン形式での可視化
+- 意志力を使わずに済む「今日一番重要なタスク（The One Thing）」の自動提案
 - 自然言語・ショートカットによる一括入力コンソール（Magic Command）
-- 全Spokeサービスの同期状態を一括確認する Single Source of Truth (SSOT) パネル
+- 全 Spoke サービスの同期状態を一括確認できる Single Source of Truth（SSOT）パネル
 
----
+### 2. 習慣化＆スケジュールカレンダー
 
-### 2. 習慣化 & スケジュールカレンダー
 ![習慣化 & スケジュールカレンダー](images/calendar_view.png)
 
-- 長期目標（資格取得・学習継続等）と日々のルーティン（日課）を統合したタイムライン
-- 進捗差分・完了タスク数のリアルタイム可視化
-- 日 / 週 / 月 ビューのシームレスな切り替えとタスク追加機能
+- 長期目標（資格取得・学習継続など）と日々のルーティン（日課）を統合したタイムライン
+- 進捗の差分と完了タスク数の途中経過の表示
+- 日 / 週 / 月ビューの切り替えと、タスクの追加機能
 
----
+### 3. シンクタンク - AI参謀チャット & 思考の資料化
 
-### 3. Think Tank - AI参謀チャット & 思考資料化
 ![Think Tank - AI参謀チャット & 思考資料化](images/think_tank.png)
 
 - Gemini API / ローカル Ollama との非同期対話による思考の壁打ち
-- 会話内容から要点を構造化し、Markdown形式でPostgreSQLへ即時保存
+- 会話内容から要点を構造化し、Markdown 形式で PostgreSQL へ即時保存
 
----
+### 4. 家計簿と生存期間（FIRE ランウェイ）トラッカー
 
-### 4. 家計簿 & 生存期間（FIREランウェイ）トラッカー
 ![家計簿 & 生存期間（FIREランウェイ）トラッカー](images/kakeibo_fire.png)
 
-- 自由防衛資金残高と月次生活費予算のリアルタイム対比
-- 固定費自動計上と、現在の支出ペースに基づく「生存可能月数（ランウェイ）」の動的算出
+- 生活防衛資金の残高と、月次生活費予算の対比
+- 固定費の自動入力と、現在の支出ペースに基づく「生存可能月数（ランウェイ）」の動的計算
 
----
+### 5. スタディクエスト - 自己投資 XP & PDCA トラッカー
 
-### 5. Study Quest - 自己投資XP & PDCAトラッカー
 ![Study Quest - 自己投資XP & PDCAトラッカー](images/study_quest.png)
 
-- 25分集中ポモドーロタイマーと学習XPブースター
-- Plan / Check / Action をスムーズに記録し習慣化を促す日次PDCAサイクル
+- 25分集中のポモドーロバトルと、学習 XP ブースター
+- Plan / Check / Action をスムーズに記録し、習慣化につなげる日次 PDCA サイクル
 
----
+### 6. 健康状態 - 睡眠・水分・体調ライフログ
 
-### 6. Health Status - 睡眠・水分・体調ライフログ
 ![Health Status - 睡眠・水分・体調ライフログ](images/health_status.png)
 
-- 睡眠時間・水分摂取量・運動履歴・食事クオリティの統合モニタリング
-- 食事写真の軽量圧縮プレビューとAI健康診断提案
+- 睡眠時間・水分摂取量・運動履歴・食事の質を統合してモニタリング
+- 食事写真を軽量圧縮してプレビュー・診断し、AI が健康面の提案を行う
 
 ---
 
-## 1. システム概要 & アーキテクチャ構成図
+## 1. システム概要＆アーキテクチャ構成図
 
-本システムは、フロントエンドからの通信を集約する **BFF（Backend For Frontend）Hub** と、ドメインごとに責務を分離した **5つの Spoke マイクロサービス** による **Hub & Spoke アーキテクチャ** を採用しています。また、本番運用においては `Mangum` アダプターを介して **AWS Lambda（サーバーレス）** 上へシームレスにデプロイ可能なハイブリッド設計となっています。
+本システムは、フロントエンドからの通信を一手に受ける **BFF（Backend For Frontend）Hub** と、ドメインごとに責務を分離した **5つの Spoke マイクロサービス** による **Hub & Spoke アーキテクチャ** を採用しています。
 
-### ☁️ 本番クラウドアーキテクチャ（AWS Serverless & CloudFront 構成）
+### ☁️ 本番クラウドアーキテクチャ（AWS サーバーレス & CloudFront 構成）
 
 ```mermaid
 flowchart TB
@@ -95,12 +88,16 @@ flowchart TB
 
     subgraph Compute["⚡ AWS Compute & Hosting"]
         FE_Host["Frontend Hosting<br/>(Next.js App)"]
-        Lambda["AWS Lambda Function URLs<br/>(FastAPI + Mangum ASGI Adapter)"]
+        Lambda["AWS Lambda Function URLs<br/>(FastAPI + Mangum ASGI Adapter)<br/>BFF Hub"]
     end
 
-    subgraph DataAndSecrets["🔒 Data & Security Layer (AWS)"]
-        RDS[("Amazon RDS<br/>(PostgreSQL 15)")]
-        SSM["AWS Systems Manager<br/>(Parameter Store / KMS暗号化)"]
+    subgraph Secrets["🔒 Security (AWS)"]
+        SSM["AWS Systems Manager<br/>(Parameter Store / KMS暗号化)<br/>DB_URL / JWT_SECRET / API_KEY"]
+    end
+
+    subgraph ExternalData["🗄️ External Data"]
+        %% ↓ 実際に使っているDBサービス名（Neon / Supabase など）を括弧内に追記してください
+        DB[("Serverless PostgreSQL<br/>(外部マネージドDB)")]
     end
 
     subgraph ExternalAI["🧠 External AI Provider"]
@@ -108,12 +105,15 @@ flowchart TB
     end
 
     Browser -->|"HTTPS (TLS 1.3)"| CF
-    CF -->|"/* (UI Assets)"| FE_Host
-    CF -->|"/api/v1/* (API Requests + Bearer JWT)"| Lambda
-    Lambda -->|"起動時シークレット注入<br/>(DB_URL / JWT_SECRET / API_KEY)"| SSM
-    Lambda -->|"SQLModel / Connection Pool<br/>(SSL/TLS + pool_pre_ping)"| RDS
-    Lambda -->|"HTTPS POST<br/>(x-goog-api-key Header)"| Gemini
+    CF -->|"/* (UI)"| FE_Host
+    CF -->|"/api/v1/*"| Lambda
+    Lambda -->|"起動時にシークレット取得"| SSM
+    Lambda -->|"SSL/TLS + pool_pre_ping"| DB
+    Lambda -->|"HTTPS (x-goog-api-key)"| Gemini
+
 ```
+
+> **本番とローカルの違い**: 本番環境では BFF Hub を AWS Lambda で稼働させています。5 つの Spoke を含む Hub & Spoke 構成は、下記のローカル / Docker Compose 構成で動作します。
 
 ### 🧩 ローカル開発 / コンテナオーケストレーション構成（Hub & Spoke）
 
@@ -144,78 +144,147 @@ flowchart LR
     BFF -->|"並列非同期取得 + Exponential Backoff"| S_Cal & S_Think & S_Study & S_Kakeibo & S_Health
     BFF & S_Cal & S_Think & S_Study & S_Kakeibo & S_Health --> PG
     BFF & S_Think -.->|"開発時優先ルーティング"| Ollama
+
 ```
+
+### 🏗️ AWS 構成の変遷（検証済みの構成 → コスト最適化）
+
+個人開発として継続できるよう、固定費を抑えた構成を現行の本番としています。その前段として、VPC・ALB・ECS・RDS を使った構成を実際に構築して疎通検証し、コストを理由に撤去しました。
+
+| フェーズ | 構成 | 状態 |
+| --- | --- | --- |
+| **現行（日常運用）** | S3 + CloudFront → AWS Lambda（Function URLs）→ 外部サーバーレス PostgreSQL | 稼働中 |
+| **検証済みの構成（過去）** | 大阪リージョンの 2AZ VPC（パブリック 2 / プライベート 4）、ALB + ECS（Fargate）、プライベート配置の RDS for PostgreSQL、SSM セッションマネージャー経由の踏み台 EC2 | 構築・疎通検証後、固定費を抑えるため撤去 |
+
+**検証した内容**
+
+* **ネットワーク**: 2 つの AZ に、パブリック 2・プライベート（App）2・プライベート（DB）2 のサブネットを配置。S3 ゲートウェイエンドポイント、インターネットゲートウェイ、ルートテーブルを構成。プライベートサブネットの Fargate が ECR・CloudWatch Logs へ接続するための外向き通信には、NAT ゲートウェイ（1 AZ）を使用。
+* **セキュリティ**: ALB → App → DB の順に通信元を限定する 3 段階のセキュリティグループ（HTTP 80 → 8000 → 5432）。踏み台 EC2 は SSH（22 番）を閉じ、SSM セッションマネージャーのポートフォワーディングでプライベートな RDS に接続。
+* **データベース**: プライベートサブネットに RDS for PostgreSQL（db.t4g.micro、シングル AZ 構成）を作成し、SSM トンネル経由で Alembic により初期マイグレーションを実行。DB サブネットグループは 2 つの AZ にまたがる設定とし、検証フェーズのコストを抑えるためスタンバイ（Multi-AZ 配置）は使用しませんでした。
+* **コンテナ**: FastAPI の Docker イメージを ECR へ push。ECS（Fargate）のタスクをプライベートサブネットで起動し、ALB 経由でヘルスチェックの応答を確認。起動エラーは CloudWatch Logs から原因を特定して修正。
+
+**撤去とサーバーレスへの移行**
+
+* ECS の希望タスク数を 0 にし、ALB と NAT ゲートウェイを削除。RDS はスナップショットを取得してからインスタンスを削除。
+* CloudFront の `/api/*` の転送先を ALB から Lambda Function URLs に切り替え、バックエンドを Lambda へ移行。データベースは外部のサーバーレス PostgreSQL に接続。
+
+### 🔧 トラブルシューティング記録: ECS タスクが Exit Code 3 で停止を繰り返した件
+
+ECS（Fargate）での検証中に発生した障害と、原因を特定して復旧するまでの記録です。
+
+* **現象**: タスクを起動しても `RUNNING` にならず、数秒〜数十秒で `STOPPED` になり、Exit Code 3 で停止と再起動を繰り返した。
+* **調査の順序**:
+1. ECS コンソールで停止済みタスクの停止理由を確認し、Exit Code 3 であることを特定。
+2. CloudWatch Logs のログストリームで、プロセス終了直前のスタックトレースを確認。起動時の DB 接続処理で例外が発生し、FastAPI（Uvicorn）の起動が失敗していることを特定。
+3. タスク定義の環境変数 `DATABASE_URL` と、ECS サービスが参照しているタスク定義のリビジョンを確認。
+
+
+* **原因（2 点）**:
+1. タスク定義の `DATABASE_URL`（DB 接続文字列）の記述に不備があり、起動時の DB 初期化で例外が発生していた。
+2. タスク定義を修正しても、ECS サービスが旧リビジョンを参照したままで、修正が反映されていなかった。
+
+
+* **対応**: 接続文字列を修正した新しいリビジョンのタスク定義を作成し、ECS サービスの参照先を新リビジョンに更新。「新しいデプロイの強制」を実行して新しいタスクを起動し、ALB 経由でヘルスチェックの応答を確認して復旧。
+* **学び**:
+* 異常終了したタスクは、「停止理由 → CloudWatch Logs のスタックトレース → 設定のリビジョン」の順に追う。
+* ECS ではタスク定義を直しても、サービス側を新リビジョンへ更新しないと反映されない。
+* 検証時は DB 接続文字列を環境変数でタスク定義に渡していたが、認証情報を含むため、ECS の `secrets` で SSM Parameter Store や Secrets Manager を参照する形が望ましい。現行の Lambda 構成では、シークレットを SSM Parameter Store で管理している。
+
+
 
 ---
 
 ## 2. こだわった非機能要件（Non-Functional Requirements）
 
-個人開発にとどまらず、**「パブリック公開および実運用に耐えうるプロダクション品質」** を満たすため、以下の非機能要件を徹底して設計・実装しています。
+個人開発にとどまらず、パブリック公開および実運用に耐えうるプロダクション品質を満たすため、以下の非機能要件を意識して設計・実装しています。
 
 ### 🛡️ ① セキュリティ（Security）
 
-1. **厳格な JWT 認可制御とゼロトラスト DI（Dependency Injection）**
-   * パスワード保存には外部ライブラリ依存ゼロの標準 `hashlib.pbkdf2_hmac`（**SHA-256 / 100,000回イテレーション + 16バイト暗号論的擬似乱数ソルト**）を採用し、署名検証にはタイミング攻撃を防ぐ `hmac.compare_digest` を使用しています（[`backend/utils/auth_helper.py`](./backend/utils/auth_helper.py)）。
-   * 各エンドポイントの認証 DI（[`backend/dependencies.py`](./backend/dependencies.py)）では、トークン未指定・改ざん・有効期限切れの際に一切の暗黙的フォールバックを行わず、即座に `401 Unauthorized` を返却します。
-   * 開発用のゲストログイン（`POST /api/v1/auth/guest`）は、本番環境（`ENVIRONMENT=production`）では `403 Forbidden` で遮断されるセーフガードを実装しています。
+**厳格な JWT 認可制御とゼロトラスト DI（Dependency Injection）**
 
-2. **シークレット管理の完全分離（12-Factor App 準拠）**
-   * ソースコードおよび `docker-compose.yml` からハードコードされたシークレットや固有ドメインを完全に排除しています。
-   * `JWT_SECRET_KEY` が環境変数に設定されていない場合、本番環境ではアプリケーション起動時に `RuntimeError` を送出して **Fail-Fast（即時停止）** し、設定漏れによる脆弱な状態での稼働を防止します。
-   * 本番環境では **AWS Systems Manager (SSM) Parameter Store (`SecureString` / KMS 暗号化)** でシークレットを一元管理し、デプロイ環境へ安全に注入する設計としています。
+* パスワード保存には、外部ライブラリに依存せず標準の `hashlib.pbkdf2_hmac`（SHA-256 / 100,000 回イテレーション + 16 バイトの暗号論的疑似乱数ソルト）を採用しています。認証検証にはタイミング攻撃を防ぐため `hmac.compare_digest` を使用しています（`backend/utils/auth_helper.py`）。
+* 各エンドポイントの DI（`backend/dependencies.py`）では、トークン未指定・改ざん・有効期限切れの場合に暗黙の認証フォールバックを一切行わず、即座に `401 Unauthorized` を返します。
+* 開発用のゲストログイン（`POST /api/v1/auth/guest`）は、本番環境（`ENVIRONMENT=production`）では `403 Forbidden` で遮断するセーフガードを実装しています。
 
-3. **外部 API 通信の保護（ヘッダー認証 & TLS 証明書検証の強制）**
-   * Google Gemini API 呼び出し時は、エラーログやアクセスログへの API キー漏洩を招く URL クエリパラメータ方式（`?key=...`）を廃止し、**`x-goog-api-key` リクエストヘッダー** で安全に注入しています（[`backend/services/ai_service.py`](./backend/services/ai_service.py)）。
-   * 外部通信クライアント（`httpx.AsyncClient`）では `verify=True`（SSL/TLS 証明書検証の強制）および明示的なタイムアウト（`timeout=15.0`）を設定し、中間者攻撃（MITM）と通信ハングアップの両方を防いでいます。
+**シークレット管理の完全分離（12-Factor App 準拠）**
 
-4. **CORS 動的制御とネットワーク境界の最小権限化**
-   * CORS の許可オリジンは環境変数 `ALLOWED_ORIGINS` から動的に読み込む設計とし、不特定オリジンからの不正なクロスオリジンリクエストを遮断しています。
-   * Docker Compose の PostgreSQL ポートは `"127.0.0.1:5432:5432"`（ローカルループバックのみ）にバインドし、ホスト外部ネットワークからの直接接続を遮断しています。
+* ソースコードや `docker-compose.yml` へのシークレット・固有ドメインのハードコードを排除しています。
+* `JWT_SECRET_KEY` が環境変数に設定されていない場合、本番環境ではアプリケーション起動時に `RuntimeError` を送出して Fail-Fast（即停止）し、設定漏れによる脆弱な状態での稼働を防ぎます。
+* 本番環境では AWS Systems Manager（SSM）Parameter Store（SecureString / KMS 暗号化）でシークレットを一元管理し、デプロイ環境へ安全に注入する設計としています。
 
----
+**外部 API 通信の保護（ヘッダー認証 & TLS 証明書検証の強制）**
+
+* Google Gemini API の呼び出しでは、エラーログやアクセスログへの API キー漏洩を防ぐため、URL パラメータ方式（`?key=...`）を廃止し、`x-goog-api-key` リクエストヘッダーで注入しています（`backend/services/ai_service.py`）。
+* 外部通信クライアント（`httpx.AsyncClient`）では `verify=True`（SSL/TLS 証明書検証の強制）と適切なタイムアウト（`timeout=15.0`）を設定し、中間者攻撃（MITM）と通信ハングの両方に備えています。
+
+**CORS の動的制御とネットワーク境界の最小権限化**
+
+* CORS の許可オリジンは環境変数 `ALLOWED_ORIGINS` から動的に読み込む設計とし、不特定オリジンからの不正なクロスオリジンリクエストを遮断しています。
+* Docker Compose の PostgreSQL ポートは `"127.0.0.1:5432:5432"`（ローカルループバックのみ）にバインドし、ホスト外部ネットワークからの直接接続を遮断しています。
 
 ### 🔄 ② 可用性・耐障害性（Availability & Resilience）
 
-1. **Exponential Backoff（指数バックオフ）による自己回復設計**
-   * DB 起動待ちやネットワーク瞬断に備え、DB 初期化処理（[`backend/database.py`](./backend/database.py)）およびマイクロサービス間 HTTP 通信（[`backend/routers/summary.py`](./backend/routers/summary.py) の `get_with_retry`）に指数バックオフリトライを実装しています。
-   * DB コネクションプールには `pool_pre_ping=True` および `pool_recycle=1800` を設定し、RDS やコンテナ環境におけるアイドル切断後の Stale Connection エラーを自動回避しています。
+**Exponential Backoff（指数バックオフ）による自己回復設計**
 
-2. **`asyncio.gather` による非同期並列集約と Graceful Degradation（段階的縮退運転）**
-   * ダッシュボードサマリー API（`GET /api/v1/summary`）では、5つの Spoke サービスに対する計10個の取得タスクを単一の `httpx.AsyncClient` セッション上で **`asyncio.gather` により並列非同期実行** し、レイテンシを最小化しています。
-   * 万が一特定の Spoke サービスがダウンしていてもシステム全体をクラッシュさせず、ローカル DB 集計やデフォルト値へ自動的にフォールバックします。
+* DB 起動待ちやネットワークの瞬断に備え、DB 初期化処理（`backend/database.py`）およびマイクロサービス間 HTTP 通信（`backend/routers/summary.py` の `get_with_retry`）に指数バックオフ付きのリトライを実装しています。
+* DB 接続プールには `pool_pre_ping=True` と `pool_recycle=1800` を設定し、マネージド DB やコンテナ環境でのアイドル切断後に発生しがちな古い接続エラーを自動で回避しています。
 
-3. **ハイブリッド AI ルーティングと多段フォールバック**
-   * 環境変数（`ENVIRONMENT` / `AI_PROVIDER`）に応じ、クラウドの **Gemini API**（複数モデルの自動ローテーション対応）とローカルの **Ollama (Llama 3)** を動的にルーティングします。
-   * レートリミット（HTTP 429）やオフライン環境で両方の AI プロバイダが応答しない場合でも、ユーザーの入力文脈を解析するヒューリスティック応答エンジンへシームレスにフォールバックし、UX を損なわない設計を実現しています。
+**`asyncio.gather` による非同期並列処理と Graceful Degradation（段階的縮退運転）**
 
-4. **Offline-First フロントエンド同期（IndexedDB）**
-   * ネットワーク切断時でもフロントエンドの `IndexedDB` に未送信ログをキューイングし、回線復帰時にバックグラウンドで自動再送する [`SyncController`](./frontend/components/SyncController.tsx) を実装しています。
+* ダッシュボードのサマリー API（`GET /api/v1/summary`）では、5 つの Spoke サービスに対する計 10 個の取得タスクを、単一の `httpx.AsyncClient` セッション上で `asyncio.gather` により並列実行し、レイテンシを最小化しています。
+* 特定の Spoke サービスが停止していてもシステム全体をクラッシュさせず、ローカル DB の値または安全なデフォルト値へ自動でフォールバックします。
 
----
+**ハイブリッド AI ルーティングと多段フォールバック**
+
+* 環境変数（`ENVIRONMENT` / `AI_PROVIDER`）に応じて、クラウドの Gemini API（複数モデルの自動ローテーション対応）とローカルの Ollama（Llama 3）を動的に切り替えます。
+* レート制限（HTTP 429）やオフライン環境で両方の AI プロバイダが応答しない場合でも、ユーザー入力をルールベースで解析するヒューリスティック応答エンジンへ最終フォールバックし、UX を損なわない設計としています。
+
+**オフラインファーストなフロントエンド同期（IndexedDB）**
+
+* ネットワーク切断時は、未送信のログをフロントエンドの IndexedDB にキューイングし、回線復帰後に `SyncController` がバックグラウンドで自動再送信します。
 
 ### 🧱 ③ 保守性・データ完全性（Maintainability & Integrity）
 
-1. **グローバル例外ハンドラーによる内部構造の隠蔽**
-   * [`backend/main.py`](./backend/main.py) に `@app.exception_handler(Exception)` を実装し、また全ルーターの `HTTPException` から生の例外文字列（`str(e)`）を排除しました。
-   * 予期せぬ DB エラー発生時にもテーブル構造や SQL 文がクライアントへ一切露出せず、サーバーログにのみ詳細を記録してクライアントには安全な構造化 JSON を返却します。
+**グローバル例外ハンドラーによる内部構造の隠蔽**
 
-2. **トランザクションのアトミック性保証**
-   * FastAPI の Dependency Injection（`get_session`）でセッションライフサイクルを一元管理し、処理途中の例外発生時には自動的に `session.rollback()` を実行します。
-   * たとえば「朝の活動記録から自己投資 XP とライフステータスを連動更新する処理」（[`backend/routers/health.py`](./backend/routers/health.py)）では、`session.flush()` を活用して単一トランザクション内でアトミックにコミットすることで、データの不整合を完全に防いでいます。
+* `backend/main.py` に `@app.exception_handler(Exception)` を実装し、あわせて全ルーターの `HTTPException` から生の例外文字列（`str(e)`）を排除しました。
+* 予期せぬ DB エラーが発生しても、テーブル構造や SQL 文はクライアントへ一切公開せず、詳細はサーバーログにのみ記録し、クライアントには安全な構造化 JSON を返します。
 
-3. **ドメイン駆動の疎結合構成とヘルスチェック（`/healthz`）**
-   * 機能ごとに独立したルーターおよび Spoke サービスへ分割し、API バージョニング（`/api/v1`）と死活監視用エンドポイント（`GET /healthz`）を備えることで、将来の機能拡張やコンテナオーケストレーション（ECS / Kubernetes）への移行を見据えた設計としています。
+**トランザクションのアトミック性保証**
+
+* FastAPI の依存性注入（`get_session`）でセッションのライフサイクルを一元管理し、処理途中で例外が発生した場合は自動的に `session.rollback()` が実行されます。
+* 「朝の活動記録から自己投資 XP とライフステータスを連動更新する処理」（`backend/routers/health.py`）では、`session.flush()` を活用して単一トランザクション内でアトミックにコミットすることで、データの不整合を防止しています。
+
+**ドメイン駆動の疎結合構成とヘルスチェック（`/healthz`）**
+
+* 機能ごとに独立したルーターおよび Spoke サービスへ分割し、API バージョニング（`/api/v1`）と死活監視用エンドポイント（`GET /healthz`）を備えています。将来の機能拡張や、コンテナオーケストレーション（ECS / Kubernetes）への移行を見据えた設計です。
 
 ---
 
-## 3. 技術選定の理由（Why this tech?）
+## 3. 技術選定の理由（なぜこの技術なのか？）
 
-| レイヤー | 選定技術 | 選定理由とアーキテクチャ上のメリット |
-| :--- | :--- | :--- |
-| **Backend** | **Python 3.11+ / FastAPI / SQLModel** | ・`async/await` による非同期 I/O がネイティブサポートされており、複数 Spoke への並列 HTTP リクエストや外部 LLM API 通信時のスループットが極めて高い。<br/>・Pydantic v2 による厳格な入力バリデーション（`@model_validator`）により、不正データを API 境界で確実に排除できる。<br/>・Python エコシステムにより AI / LLM 連携やデータ分析ロジックの実装コストが低い。 |
-| **Frontend** | **Next.js (App Router) / TypeScript / Tailwind CSS** | ・バックエンドの Pydantic スキーマと TypeScript の `interface` で型契約（Contract）を揃えることで、フロント〜バックエンド間の型安全性を担保。<br/>・IndexedDB を活用した Offline-First 設計により、モバイル環境や通信不安定時でもストレスなく記録を継続可能。 |
-| **Database** | **PostgreSQL 15 / SQLite (Fallback)** | ・本番・Docker 環境では堅牢なトランザクション分離と集計性能を持つ **PostgreSQL** を使用。<br/>・環境変数 `DATABASE_URL` の有無だけでローカル単体テスト時は軽量な **SQLite** へ透過的に切り替わる抽象化を行い、開発体験（DX）と CI 実行速度を最大化。 |
-| **Infra / Cloud** | **AWS Lambda (Mangum) + CloudFront + SSM** | ・ASGI アダプター **`Mangum`** を採用することで、ローカルでは標準的な Docker / Uvicorn サーバーとして開発し、本番ではコード変更ゼロで **AWS Lambda Function URLs** 上にサーバーレスデプロイ可能。<br/>・前段に **CloudFront** を配置してフロントエンドとバックエンド API を単一ドメインのパスルーティングで統合。常時起動の ALB（Application Load Balancer）や NAT Gateway の固定費を削ぎ落とし、**「個人開発におけるほぼゼロコスト運用（無料枠・従量課金最適化）」と「エンタープライズ水準のセキュリティ（HTTPS 終端・SSM シークレット管理）」を両立**。 |
+| レイヤー | 採用技術 | 選定理由とアーキテクチャ上のメリット |
+| --- | --- | --- |
+| バックエンド | Python 3.11+ / FastAPI / SQLModel | ・`async/await` による非同期 I/O をネイティブサポートしており、複数 Spoke への並列 HTTP リクエストや外部 LLM API 通信のスループットが高い。 |
+
+
+
+・Pydantic v2 による厳格な入力バリデーション（`@model_validator`）で、不正なデータを API 境界で確実に排除できる。 |
+| フロントエンド | Next.js（App Router） / TypeScript / Tailwind CSS | ・バックエンドの Pydantic スキーマと TypeScript の `interface` で型契約（Contract）を揃え、フロント〜バックエンド間の型安全性を確保。
+
+
+
+・IndexedDB を活用した Offline-First 設計により、モバイル環境や通信が不安定な状況でも記録を継続できる。 |
+| データベース | PostgreSQL 15 / SQLite（フォールバック） | ・Docker 環境では PostgreSQL 15 を使用。本番では外部のサーバーレス PostgreSQL（マネージド）へ SSL 接続し、データを Lambda の外に永続化。トランザクション分離とデータ整合性に優れる。
+
+
+
+・`DATABASE_URL` の指定だけで接続先を切り替えられ、未設定時は SQLite に自動フォールバックするため、ローカルやテスト環境を手軽に構築できる。 |
+| インフラ / クラウド | AWS Lambda（Mangum） / CloudFront / SSM | ・ASGI アプリを Mangum でラップすることで、ローカルでは標準的な Docker / Uvicorn サーバーとして開発し、本番ではコード変更なしで AWS Lambda Function URLs 上にサーバーレスデプロイできる。
+
+
+
+・前段に CloudFront を置き、フロントエンドとバックエンド API を単一ドメインのパスルーティングで統合。常時稼働の ALB（Application Load Balancer）や NAT ゲートウェイの固定費を避け、「個人開発におけるほぼゼロコスト運用（無料枠・従量課金の最適化）」と「エンタープライズ水準のセキュリティ（HTTPS 終端・SSM によるシークレット管理）」を両立している。 |
 
 ---
 
@@ -230,7 +299,7 @@ My-life-os/
 ├── backend/                     # 🚀 BFF Hub Backend (FastAPI)
 │   ├── .env.example             # バックエンド用環境変数テンプレート
 │   ├── Dockerfile               # バックエンド用コンテナ定義
-│   ├── main.py                  # アプリ起動・CORS・グローバル例外ハンドラー・Mangum/healthz
+│   ├── main.py                  # アプリ起動・CORS・グローバル例外ハンドラー・Mangum・/healthz
 │   ├── database.py              # DB エンジン動的切替・コネクションプール・自動リトライ
 │   ├── dependencies.py          # 厳格な JWT 検証 DI ミドルウェア
 │   ├── models.py                # SQLModel テーブル定義 & Pydantic バリデーション
@@ -246,56 +315,66 @@ My-life-os/
 │   ├── services/                # API クライアント & IndexedDB オフライン同期サービス
 │   └── tests/                   # Vitest フロントエンドテスト
 └── spoke-{calendar,health,kakeibo,study,think}/  # 🧩 各ドメイン独立マイクロサービス
+
 ```
 
 ---
 
 ## 5. ローカル開発環境のセットアップ手順
 
-本リポジトリは `.env.example` を用いて、誰でもシークレットを含まないクリーンな状態から数分でローカル環境を再現できるよう設計されています。
+本リポジトリの `.env.example` を使うことで、シークレットを含まないクリーンな状態から、誰でも数分でローカル環境を再現できるよう設計しています。
 
-### 方法 A: Docker Compose で一括起動する場合（推奨）
+### 方法A: Docker Compose で一括起動する場合（推奨）
 
-#### 1. リポジトリのクローンと環境変数ファイルの作成
+**1. リポジトリのクローンと環境変数ファイルの作成**
+
 ```powershell
-git clone https://github.com/sukonbu-54321/My-life-os.git
+git clone [https://github.com/sukonbu-54321/My-life-os.git](https://github.com/sukonbu-54321/My-life-os.git)
 cd My-life-os
 
-# テンプレートから .env を作成
+# テンプレートから .env を作成（PowerShell。macOS / Linux では cp .env.example .env）
 Copy-Item .env.example .env
+
 ```
 
-#### 2. シークレットキーの生成と `.env` の設定
-以下のワンライナーで安全な乱数キーを生成し、`.env` の `POSTGRES_PASSWORD` と `JWT_SECRET_KEY` に設定します。
-```powershell
+**2. シークレットキーの生成と `.env` の設定**
+
+以下のワンライナーで安全な乱数キーを生成し、`.env` の `JWT_SECRET_KEY` と `POSTGRES_PASSWORD` に設定します。
+
+```bash
 # 32バイトの暗号論的乱数キーを生成
 python -c "import secrets; print(secrets.token_urlsafe(32))"
+
 ```
 
-`.env` の編集例：
-```dotenv
+`.env` の編集例:
+
+```env
 ENVIRONMENT=development
 POSTGRES_USER=postgres
 POSTGRES_PASSWORD=生成した安全なパスワード
 POSTGRES_DB=my_life_os
 JWT_SECRET_KEY=生成した32文字以上のランダムキー
 GEMINI_API_KEY=your_gemini_api_key_here  # 任意（未設定時はローカルOllamaまたはヒューリスティック応答へ自動フォールバック）
-ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+ALLOWED_ORIGINS=http://localhost:3000,[http://127.0.0.1:3000](http://127.0.0.1:3000)
+
 ```
 
-#### 3. コンテナのビルドと起動
-```powershell
+**3. コンテナのビルドと起動**
+
+```bash
 docker compose up --build -d
+
 ```
-* **Frontend UI**: `http://localhost:3000`
-* **BFF Hub API (Swagger UI)**: `http://localhost:8000/docs`
-* **Health Check**: `http://localhost:8000/healthz`
 
----
+* フロントエンド UI: http://localhost:3000
+* BFF Hub API（Swagger UI）: http://localhost:8000/docs
+* ヘルスチェック: http://localhost:8000/healthz
 
-### 方法 B: ローカル環境（Python venv + Node.js）で個別起動する場合
+### 方法B: ローカル環境（Python venv + Node.js）で個別起動する場合
 
-#### 1. バックエンド（Hub）の起動
+**1. バックエンド（Hub）の起動**
+
 ```powershell
 cd backend
 Copy-Item .env.example .env
@@ -306,33 +385,37 @@ python -m venv venv
 pip install -r ..\requirements.txt
 
 uvicorn main:app --reload --host 127.0.0.1 --port 8000
+
 ```
 
-#### 2. フロントエンドの起動
+**2. フロントエンドの起動**
+
 ```powershell
 cd frontend
 Copy-Item .env.example .env.local
 
 npm install
 npm run dev
+
 ```
 
 ---
 
 ## 6. テストの実行方法
 
-バックエンドのビジネスロジック・バリデーション・API 統合テスト（`pytest`）およびフロントエンドのバリデーションテスト（`vitest`）を整備しています。
+バックエンドのビジネスロジック・バリデーション・API 統合テスト（pytest）と、フロントエンドのバリデーションテスト（vitest）を整備しています。
 
-```powershell
+```bash
 # バックエンド単体・統合テスト（SQLite テストDBを用いたクリーンルームテスト）
 cd backend
 python -m pytest -v
 
-# カレンダースポークのAPIテスト
+# カレンダー Spoke の API テスト
 cd ../spoke-calendar
 python -m pytest -v
 
 # フロントエンド単体テスト
 cd ../frontend
 npm test
+
 ```
