@@ -23,7 +23,12 @@ else:
         pool_pre_ping=True
     )
 
+_db_initialized = False
+
 def create_db_and_tables():
+    global _db_initialized
+    if _db_initialized and not DATABASE_URL.startswith("sqlite"):
+        return
     import time
     max_retries = int(os.getenv("DB_CONNECT_RETRIES", "5"))
     retry_delay = float(os.getenv("DB_CONNECT_RETRY_DELAY", "2.0"))
@@ -33,6 +38,7 @@ def create_db_and_tables():
         try:
             SQLModel.metadata.create_all(engine)
             migrate_database()
+            _db_initialized = True
             break
         except Exception as e:
             if attempt == max_retries:

@@ -21,6 +21,10 @@ TIMEOUT = 3.0
 import os
 
 async def get_with_retry(client: httpx.AsyncClient, url: str, timeout: float = TIMEOUT) -> httpx.Response:
+    # AWS Lambda 単一関数稼働時は 127.0.0.1 の各Spokeポートへの不要なリトライ待機をスキップし即座にDBフォールバックへ移行
+    if os.getenv("AWS_LAMBDA_FUNCTION_NAME") and "127.0.0.1" in url:
+        raise RuntimeError("Skip localhost spoke HTTP call on AWS Lambda")
+
     max_retries = int(os.getenv("API_MAX_RETRIES", "3"))
     retry_delay = float(os.getenv("API_RETRY_DELAY", "0.5"))
     backoff_factor = float(os.getenv("API_BACKOFF_FACTOR", "2.0"))

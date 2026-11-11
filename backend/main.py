@@ -91,5 +91,12 @@ async def healthz():
     return {"status": "ok"}
 
 # --- AWS Lambda / Serverless 用エントリポイント ---
+import asyncio
 from mangum import Mangum
+
+try:
+    asyncio.get_running_loop()
+except RuntimeError:
+    asyncio.set_event_loop(asyncio.new_event_loop())
+
 handler = Mangum(app)

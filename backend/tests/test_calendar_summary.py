@@ -1,6 +1,8 @@
 # pyrefly: ignore [missing-import]
 import pytest
 import os
+os.environ.setdefault("API_MAX_RETRIES", "1")
+os.environ.setdefault("API_RETRY_DELAY", "0.05")
 from fastapi.testclient import TestClient
 # pyrefly: ignore [missing-import]
 from sqlmodel import SQLModel, create_engine, Session
