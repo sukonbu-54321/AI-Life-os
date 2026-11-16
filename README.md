@@ -7,7 +7,7 @@
 
 > **「意志力に頼らず、目標達成への最短ルートを自動計算・提案する統合ライフマネジメント基盤」**
 
-AI Life-OS は、日々の行動ログ（健康・睡眠・家計簿・投資PDCA・思考メモ・カレンダー）を **Single Source of Truth（信頼できる唯一の情報源）** に集約し、目標期日からの逆算アルゴリズムと LLM（Gemini API / Ollama）を組み合わせて、**「今日踏むべき最重要の一歩（The One Thing）」** を提案する Web アプリケーションです。
+AI Life-OS は、日々の行動ログ（健康・睡眠・家計簿・投資・PDCA・思考メモ・カレンダー）を **Single Source of Truth（信頼できる唯一の情報源）** に集約し、目標期日からの逆算アルゴリズムと LLM（Gemini API / Ollama）を組み合わせて、**「今日踏むべき最重要の一歩（The One Thing）」** を提案する Web アプリケーションです。
 
 ## 📌 目次
 
@@ -27,7 +27,7 @@ AI Life-OS は、日々の行動ログ（健康・睡眠・家計簿・投資PDC
 
 ![コックピット型 HUD ダッシュボード](images/dashboard_main.png)
 
-- 目標達成日（2028.04）までの逆算カウントダウンと、進捗率のマラソン形式での可視化
+- 目標達成日までの逆算カウントダウンと、進捗率のマラソン形式での可視化
 - 意志力を使わずに済む「今日一番重要なタスク（The One Thing）」の自動提案
 - 自然言語・ショートカットによる一括入力コンソール（Magic Command）
 - 全 Spoke サービスの同期状態を一括確認できる Single Source of Truth（SSOT）パネル
@@ -97,7 +97,7 @@ flowchart TB
 
     subgraph ExternalData["🗄️ External Data"]
         %% ↓ 実際に使っているDBサービス名（Neon / Supabase など）を括弧内に追記してください
-        DB[("Serverless PostgreSQL<br/>(外部マネージドDB)")]
+        DB[("Serverless PostgreSQL<br/>(Neon)")]
     end
 
     subgraph ExternalAI["🧠 External AI Provider"]
@@ -158,7 +158,7 @@ flowchart LR
 
 **検証した内容**
 
-* **ネットワーク**: 2 つの AZ に、パブリック 2・プライベート（App）2・プライベート（DB）2 のサブネットを配置。S3 ゲートウェイエンドポイント、インターネットゲートウェイ、ルートテーブルを構成。プライベートサブネットの Fargate が ECR・CloudWatch Logs へ接続するための外向き通信には、NAT ゲートウェイ（1 AZ）を使用。
+* **ネットワーク**: 2 つの AZ に、パブリック 2・プライベート（App）2・プライベート（DB）2 のサブネットを配置。S3 ゲートウェイエンドポイント、インターネットゲートウェイ、ルートテーブルを構成。プライベートサブネットの Fargate が ECR・CloudWatch Logs へ。接続するための外向き通信には、NAT ゲートウェイ（1 AZ）を使用。
 * **セキュリティ**: ALB → App → DB の順に通信元を限定する 3 段階のセキュリティグループ（HTTP 80 → 8000 → 5432）。踏み台 EC2 は SSH（22 番）を閉じ、SSM セッションマネージャーのポートフォワーディングでプライベートな RDS に接続。
 * **データベース**: プライベートサブネットに RDS for PostgreSQL（db.t4g.micro、シングル AZ 構成）を作成し、SSM トンネル経由で Alembic により初期マイグレーションを実行。DB サブネットグループは 2 つの AZ にまたがる設定とし、検証フェーズのコストを抑えるためスタンバイ（Multi-AZ 配置）は使用しませんでした。
 * **コンテナ**: FastAPI の Docker イメージを ECR へ push。ECS（Fargate）のタスクをプライベートサブネットで起動し、ALB 経由でヘルスチェックの応答を確認。起動エラーは CloudWatch Logs から原因を特定して修正。
@@ -166,9 +166,9 @@ flowchart LR
 **撤去とサーバーレスへの移行**
 
 * ECS の希望タスク数を 0 にし、ALB と NAT ゲートウェイを削除。RDS はスナップショットを取得してからインスタンスを削除。
-* CloudFront の `/api/*` の転送先を ALB から Lambda Function URLs に切り替え、バックエンドを Lambda へ移行。データベースは外部のサーバーレス PostgreSQL に接続。
+* CloudFront の `/api/*` の転送先を ALB から Lambda Function URLs に切り替え、バックエンドを Lambda へ移行。データベースはNeon PostgreSQL に接続。
 
-### 🔧 トラブルシューティング記録: ECS タスクが Exit Code 3 で停止を繰り返した件
+### 🔧 トラブルシューティング記録: ECS タスクが Exit Code 3 で停止を繰り返した
 
 ECS（Fargate）での検証中に発生した障害と、原因を特定して復旧するまでの記録です。
 
@@ -275,7 +275,7 @@ ECS（Fargate）での検証中に発生した障害と、原因を特定して�
 
 
 ・IndexedDB を活用した Offline-First 設計により、モバイル環境や通信が不安定な状況でも記録を継続できる。 |
-| データベース | PostgreSQL 15 / SQLite（フォールバック） | ・Docker 環境では PostgreSQL 15 を使用。本番では外部のサーバーレス PostgreSQL（マネージド）へ SSL 接続し、データを Lambda の外に永続化。トランザクション分離とデータ整合性に優れる。
+| データベース | PostgreSQL 15 / SQLite（フォールバック） | ・Docker 環境では PostgreSQL 15 を使用。本番ではNeon PostgreSQL（マネージド）へ SSL 接続し、データを Lambda の外に永続化。トランザクション分離とデータ整合性に優れる。
 
 
 
