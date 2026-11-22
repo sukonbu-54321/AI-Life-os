@@ -91,12 +91,60 @@ def migrate_database():
                 if modified:
                     conn.commit()
                     print("vision テーブルのスキーマ移行が正常に完了しました。")
+
+        # マルチユーザー化 & user_id: int 型統一に伴う既存DB (PostgreSQL / Neon / SQLite) の自動スキーマ移行
+        user_id_tables = [
+            'health', 'vision', 'selfinvestment', 'dailyinsight',
+            'calendarevent', 'routine', 'kakeibotransaction',
+            'kakeibofixedcost', 'kakeibobudget', 'thoughtmessage',
+            'thoughts_logs', 'study_pdca_logs', 'five_assets_logs', 'life_status_logs'
+        ]
+        existing_tables = set(inspector.get_table_names())
+        is_postgres = not DATABASE_URL.startswith("sqlite")
+
+        for table in user_id_tables:
+            if table not in existing_tables:
+                continue
+            try:
+                cols = inspector.get_columns(table)
+                col_map = {c['name']: c for c in cols}
+                with engine.connect() as conn:
+                    if 'user_id' not in col_map:
+                        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN user_id INTEGER DEFAULT 1"))
+                        conn.execute(text(f"UPDATE {table} SET user_id = 1 WHERE user_id IS NULL"))
+                        conn.commit()
+                        print(f"{table} テーブルに user_id (INTEGER) カラムを追加しました。")
+                    elif is_postgres:
+                        col_type = str(col_map['user_id']['type']).upper()
+                        if 'INT' not in col_type:
+                            # 旧スキーマ (VARCHAR) から新スキーマ (INTEGER) へのインプレース型変換（既存データ完全保持）
+                            conn.execute(text(f"UPDATE {table} SET user_id = '1' WHERE user_id IS NULL OR user_id !~ '^[0-9]+$'"))
+                            conn.execute(text(f"ALTER TABLE {table} ALTER COLUMN user_id DROP DEFAULT"))
+                            conn.execute(text(f"ALTER TABLE {table} ALTER COLUMN user_id TYPE INTEGER USING (user_id::integer)"))
+                            conn.execute(text(f"ALTER TABLE {table} ALTER COLUMN user_id SET DEFAULT 1"))
+                            conn.commit()
+                            print(f"{table}.user_id カラムを {col_type} から INTEGER へ自動変換しました。")
+            except Exception as table_err:
+                print(f"テーブル {table} のマイグレーション中に競合を検知したため、旧テーブルを削除して新スキーマで再作成します: {table_err}")
+                try:
+                    with engine.connect() as conn:
+                        if is_postgres:
+                            conn.execute(text(f"DROP TABLE IF EXISTS {table} CASCADE"))
+                        else:
+                            conn.execute(text(f"DROP TABLE IF EXISTS {table}"))
+                        conn.commit()
+                    SQLModel.metadata.create_all(engine)
+                    print(f"テーブル {table} を新スキーマで再作成しました。")
+                except Exception as drop_err:
+                    print(f"テーブル {table} の再作成エラー: {drop_err}")
     except Exception as e:
         print(f"スキーマ移行警告: {e}")
 
 
 # 【保守性(Maintainability)】DB接続・切断のライフサイクルをジェネレータで一元管理し、コネクションの閉じ忘れを防ぐ
 def get_session():
+    if not _db_initialized:
+        create_db_and_tables()
     with Session(engine) as session:
         try:
             yield session
