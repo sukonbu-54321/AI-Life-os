@@ -10,14 +10,15 @@ import base64
 import uuid
 import os
 from typing import Optional
-
+from dependencies import get_current_user_id
 router = APIRouter()
 
 # 既存の詳細レコード用
 @router.post("/health")
-async def record_health(health_data: HealthCreate, session: Session = Depends(get_session)):
+async def record_health(health_data: HealthCreate, session: Session = Depends(get_session),user_id: int = Depends(get_current_user_id)):
     try:
         db_health = Health.model_validate(health_data)
+        db_health.user_id = user_id
         session.add(db_health)
         # flush により、メモリ上で ID や recorded_at を確定させる（トランザクションは未コミット）
         session.flush()
@@ -34,6 +35,7 @@ async def record_health(health_data: HealthCreate, session: Session = Depends(ge
 
             from models import SelfInvestment
             linkage_invest = SelfInvestment(
+                user_id=user_id,
                 activity_name=f"朝活連動: {activity}",
                 duration_minutes=60,
                 category=category,
@@ -44,7 +46,7 @@ async def record_health(health_data: HealthCreate, session: Session = Depends(ge
 
         # 連結ロジック: Health詳細ログが作成されたら、当日の life_status_logs も更新する
         today = date.today()
-        stmt = select(LifeStatusLog).where(LifeStatusLog.user_id == "1", LifeStatusLog.date == today)
+        stmt = select(LifeStatusLog).where(LifeStatusLog.user_id == user_id, LifeStatusLog.date == today)
         db_status = session.exec(stmt).first()
         
         # 睡眠時間の自動抽出・マッピング
@@ -57,7 +59,7 @@ async def record_health(health_data: HealthCreate, session: Session = Depends(ge
             session.add(db_status)
         else:
             db_status = LifeStatusLog(
-                user_id="1",
+                user_id=user_id,
                 date=today,
                 sleep_hours=sleep_h,
                 water_intake=2.0, # デフォルト
@@ -92,7 +94,6 @@ async def record_health(health_data: HealthCreate, session: Session = Depends(ge
 
 # 新規追加用: フロントエンド画像アップロード対応のPydanticモデル
 class LifeStatusLogUpload(BaseModel):
-    user_id: str = "1"
     date: date
     sleep_hours: float
     water_intake: float
@@ -110,7 +111,7 @@ except OSError:
     os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 @router.post("/status/upload-image")
-async def upload_status_image(request: Request, file: UploadFile = File(...)):
+async def upload_status_image(request: Request, file: UploadFile = File(...),user_id: int = Depends(get_current_user_id)):
     try:
         # Read file contents to validate size
         contents = await file.read()
@@ -145,11 +146,11 @@ async def upload_status_image(request: Request, file: UploadFile = File(...)):
 
 # 新規追加: 1日1行健康ログのUpsertエンドポイント (URL保存対応)
 @router.post("/status", status_code=status.HTTP_201_CREATED)
-async def upsert_life_status(data: LifeStatusLogUpload, session: Session = Depends(get_session)):
+async def upsert_life_status(data: LifeStatusLogUpload, session: Session = Depends(get_session),user_id: int = Depends(get_current_user_id)):
     try:
         stmt = select(LifeStatusLog).where(
-            LifeStatusLog.user_id == data.user_id,
-            LifeStatusLog.date == data.date
+            LifeStatusLog.date == data.date,
+            LifeStatusLog.user_id == user_id
         )
         db_status = session.exec(stmt).first()
 
@@ -163,7 +164,7 @@ async def upsert_life_status(data: LifeStatusLogUpload, session: Session = Depen
             session.add(db_status)
         else:
             db_status = LifeStatusLog(
-                user_id=data.user_id,
+                user_id=user_id,
                 date=data.date,
                 sleep_hours=data.sleep_hours,
                 water_intake=data.water_intake,

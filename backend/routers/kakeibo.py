@@ -7,6 +7,7 @@ from models import (
 )
 from datetime import datetime, date
 import calendar
+from dependencies import get_current_user_id
 
 router = APIRouter(prefix="/kakeibo", tags=["Kakeibo"])
 
@@ -21,8 +22,7 @@ async def get_kakeibo_summary(base_defense_balance: int = 54000, session: Sessio
         if not budget_record:
             budget_record = KakeiboBudget(amount=100000, month=current_month_str)
             session.add(budget_record)
-            session.commit()
-            session.refresh(budget_record)
+            session.flush()
         
         monthly_budget = budget_record.amount
         
@@ -42,7 +42,6 @@ async def get_kakeibo_summary(base_defense_balance: int = 54000, session: Sessio
             ]
             for df in default_fixed:
                 session.add(df)
-            session.commit()
             active_fixed_costs = default_fixed
 
         for fc in active_fixed_costs:
@@ -57,7 +56,6 @@ async def get_kakeibo_summary(base_defense_balance: int = 54000, session: Sessio
             if len(existing_txs) != 1 or existing_txs[0].amount != fc.amount or not existing_txs[0].is_fixed_cost:
                 for tx in existing_txs:
                     session.delete(tx)
-                session.commit() # 削除を即座に反映
                 
                 recorded_date = datetime(now.year, now.month, min(fc.day_of_month, calendar.monthrange(now.year, now.month)[1]))
                 new_tx = KakeiboTransaction(
@@ -68,8 +66,6 @@ async def get_kakeibo_summary(base_defense_balance: int = 54000, session: Sessio
                     recorded_at=recorded_date
                 )
                 session.add(new_tx)
-        
-        session.commit()
 
         tx_stmt = select(func.sum(KakeiboTransaction.amount)).where(
             KakeiboTransaction.recorded_at >= start_of_month,
@@ -91,7 +87,9 @@ async def get_kakeibo_summary(base_defense_balance: int = 54000, session: Sessio
         # 改ざん防止のための生存期間 (Survival Runway) のバックエンド計算移行 (最低コスト: 10,000円)
         monthly_cost = total_spent if total_spent >= 10000 else 10000
         survival_runway = round(free_defense_balance / monthly_cost, 1)
-        
+
+        session.commit()
+
         return {
             "success": True,
             "data": {
@@ -104,20 +102,21 @@ async def get_kakeibo_summary(base_defense_balance: int = 54000, session: Sessio
             }
         }
     except Exception as e:
+        session.rollback()
         print(f"Kakeibo Summary Error: {e}")
         raise HTTPException(status_code=500, detail="家計簿サマリーの取得に失敗しました。")
 
 @router.post("/transaction", status_code=status.HTTP_201_CREATED)
-async def create_transaction(data: KakeiboTransactionCreate, session: Session = Depends(get_session)):
+async def create_transaction(data: KakeiboTransactionCreate, session: Session = Depends(get_session),user_id: int = Depends(get_current_user_id)):
     try:
         db_tx = KakeiboTransaction.model_validate(data)
+        db_tx.user_id = user_id
         session.add(db_tx)
-        session.commit()
-        session.refresh(db_tx)
+        session.flush()
 
         # 連結ロジック: 取引が作成されたら当日の five_assets_logs に自動集計
         today = date.today()
-        stmt = select(FiveAssetsLog).where(FiveAssetsLog.user_id == "1", FiveAssetsLog.date == today)
+        stmt = select(FiveAssetsLog).where(FiveAssetsLog.user_id == user_id, FiveAssetsLog.date == today)
         db_finance = session.exec(stmt).first()
 
         # 分類判定
@@ -127,7 +126,7 @@ async def create_transaction(data: KakeiboTransactionCreate, session: Session = 
         
         if data.category == "自己投資":
             invest_add = data.amount
-        elif data.category in ["食費", "交際費", "その他"] and not data.isFixedCost:
+        elif data.category in ["食費", "交際費", "その他"] and not data.is_fixed_cost:
             # 自己投資や固定費以外の変動費をノイズ支出（無駄遣い）としてテスト的に集計
             noise_add = data.amount
         
@@ -138,7 +137,7 @@ async def create_transaction(data: KakeiboTransactionCreate, session: Session = 
             session.add(db_finance)
         else:
             db_finance = FiveAssetsLog(
-                user_id="1",
+                user_id=user_id,
                 date=today,
                 noise_expense=noise_add,
                 investment_amount=invest_add,
@@ -164,6 +163,7 @@ async def create_fixed_cost(data: KakeiboFixedCostCreate, session: Session = Dep
         return {"success": True, "data": db_fc}
     except Exception as e:
         session.rollback()
+        print(f"Fixed_cost Create Error: {e}")
         raise HTTPException(status_code=500, detail="固定費設定の登録に失敗しました。")
 
 @router.post("/budget", status_code=status.HTTP_201_CREATED)
@@ -182,15 +182,16 @@ async def create_budget(data: KakeiboBudgetCreate, session: Session = Depends(ge
         return {"success": True, "data": db_budget}
     except Exception as e:
         session.rollback()
+        print(f"Budget Create Error: {e}")
         raise HTTPException(status_code=500, detail="予算設定の保存に失敗しました。")
 
 # 新規追加: 1日1行家計簿のUpsertエンドポイント（防衛費、ノイズ支出等のクイック登録用）
 @router.post("/finance", status_code=status.HTTP_201_CREATED)
-async def upsert_finance(data: FiveAssetsLogCreate, session: Session = Depends(get_session)):
+async def upsert_finance(data: FiveAssetsLogCreate, session: Session = Depends(get_session),user_id: int = Depends(get_current_user_id)):
     try:
         stmt = select(FiveAssetsLog).where(
-            FiveAssetsLog.user_id == data.user_id,
-            FiveAssetsLog.date == data.date
+            FiveAssetsLog.date == data.date,
+            FiveAssetsLog.user_id == user_id,
         )
         db_finance = session.exec(stmt).first()
 
@@ -203,6 +204,7 @@ async def upsert_finance(data: FiveAssetsLogCreate, session: Session = Depends(g
             session.add(db_finance)
         else:
             db_finance = FiveAssetsLog.model_validate(data)
+            db_finance.user_id = user_id 
             session.add(db_finance)
 
         session.commit()
@@ -214,15 +216,16 @@ async def upsert_finance(data: FiveAssetsLogCreate, session: Session = Depends(g
         raise HTTPException(status_code=500, detail="家計簿ログの保存に失敗しました。")
 
 @router.delete("/transaction/{id}")
-async def delete_transaction(id: int, session: Session = Depends(get_session)):
+async def delete_transaction(id: int, session: Session = Depends(get_session),user_id: int = Depends(get_current_user_id)):
     try:
         tx = session.get(KakeiboTransaction, id)
         if not tx:
             raise HTTPException(status_code=404, detail="取引が見つかりません。")
-        
+        if tx.user_id != user_id:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="この取引を削除する権限がありません。")
         # 資産ログの調整
         today = date.today()
-        stmt = select(FiveAssetsLog).where(FiveAssetsLog.user_id == "1", FiveAssetsLog.date == today)
+        stmt = select(FiveAssetsLog).where(FiveAssetsLog.user_id == user_id, FiveAssetsLog.date == today)
         db_finance = session.exec(stmt).first()
         if db_finance:
             if tx.category == "自己投資":

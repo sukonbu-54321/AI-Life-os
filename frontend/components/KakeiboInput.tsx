@@ -35,7 +35,6 @@ export default function KakeiboInput({
 
   const handleSaveFinance = () => {
     const payload = {
-      user_id: "1",
       date: new Date().toISOString().split('T')[0],
       noise_expense: noiseExpense,
       investment_amount: investmentAmount,

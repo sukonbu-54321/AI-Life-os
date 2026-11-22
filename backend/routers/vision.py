@@ -41,5 +41,6 @@ async def record_vision(
         return {"success": True, "data": db_vision}
     except Exception as e:
         # 万が一のエラー時も 500 エラーとして安全に返却し可用性を維持します [cite: 675]
+        session.rollback()
         print(f"Vision Save Error: {e}")
         raise HTTPException(status_code=500, detail="目標の保存に失敗しました。")

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends,Request
 from sqlmodel import Session, select, func
 from database import get_session
 from models import (
@@ -19,6 +19,11 @@ router = APIRouter()
 TIMEOUT = 3.0
 
 import os
+CALENDAR_API_URL = os.getenv("CALENDAR_API_URL", "http://127.0.0.1:8002")
+THINK_API_URL = os.getenv("THINK_API_URL", "http://127.0.0.1:8003")
+STUDY_API_URL = os.getenv("STUDY_API_URL", "http://127.0.0.1:8004")
+KAKEIBO_API_URL = os.getenv("KAKEIBO_API_URL", "http://127.0.0.1:8005")
+HEALTH_API_URL = os.getenv("HEALTH_API_URL", "http://127.0.0.1:8006")
 
 async def get_with_retry(client: httpx.AsyncClient, url: str, timeout: float = TIMEOUT) -> httpx.Response:
     # AWS Lambda 単一関数稼働時は 127.0.0.1 の各Spokeポートへの不要なリトライ待機をスキップし即座にDBフォールバックへ移行
@@ -45,7 +50,7 @@ async def get_with_retry(client: httpx.AsyncClient, url: str, timeout: float = T
 # Spoke Calendar API からイベントを取得するヘルパー関数
 async def fetch_spoke_calendar_events(client: httpx.AsyncClient, start_date: str, end_date: Optional[str] = None) -> list:
     try:
-        url = f"http://127.0.0.1:8002/api/v1/calendar?start_date={start_date}"
+        url = f"{CALENDAR_API_URL}/api/v1/calendar?start_date={start_date}"
         if end_date:
             url += f"&end_date={end_date}"
         res = await get_with_retry(client, url, timeout=TIMEOUT)
@@ -58,7 +63,7 @@ async def fetch_spoke_calendar_events(client: httpx.AsyncClient, start_date: str
 
 async def fetch_latest_health(client: httpx.AsyncClient) -> Optional[dict]:
     try:
-        url = "http://127.0.0.1:8006/api/v1/status/history?limit=1"
+        url = f"{HEALTH_API_URL}/api/v1/status/history?limit=1"
         res = await get_with_retry(client, url, timeout=TIMEOUT)
         if res.status_code == 200:
             res_data = res.json()
@@ -71,7 +76,7 @@ async def fetch_latest_health(client: httpx.AsyncClient) -> Optional[dict]:
 
 async def fetch_latest_pdca(client: httpx.AsyncClient) -> Optional[dict]:
     try:
-        url = "http://127.0.0.1:8004/api/v1/pdca/history?limit=1"
+        url = f"{STUDY_API_URL}/api/v1/pdca/history?limit=1"
         res = await get_with_retry(client, url, timeout=TIMEOUT)
         if res.status_code == 200:
             res_data = res.json()
@@ -84,7 +89,7 @@ async def fetch_latest_pdca(client: httpx.AsyncClient) -> Optional[dict]:
 
 async def fetch_total_pomodoros(client: httpx.AsyncClient, start_date: str) -> int:
     try:
-        url = f"http://127.0.0.1:8004/api/v1/pdca/total-pomodoros?start_date={start_date}"
+        url = f"{STUDY_API_URL}/api/v1/pdca/total-pomodoros?start_date={start_date}"
         res = await get_with_retry(client, url, timeout=TIMEOUT)
         if res.status_code == 200:
             res_data = res.json()
@@ -95,7 +100,7 @@ async def fetch_total_pomodoros(client: httpx.AsyncClient, start_date: str) -> i
 
 async def fetch_latest_insight(client: httpx.AsyncClient) -> Optional[dict]:
     try:
-        url = "http://127.0.0.1:8003/api/v1/thought/documents"
+        url = f"{THINK_API_URL}/api/v1/thought/documents"
         res = await get_with_retry(client, url, timeout=TIMEOUT)
         if res.status_code == 200:
             res_data = res.json()
@@ -109,7 +114,7 @@ async def fetch_latest_insight(client: httpx.AsyncClient) -> Optional[dict]:
 
 async def fetch_recent_thoughts(client: httpx.AsyncClient, days: int = 3) -> list:
     try:
-        url = "http://127.0.0.1:8003/api/v1/thought/documents"
+        url = f"{THINK_API_URL}/api/v1/thought/documents"
         res = await get_with_retry(client, url, timeout=TIMEOUT)
         if res.status_code == 200:
             res_data = res.json()
@@ -132,7 +137,7 @@ async def fetch_recent_thoughts(client: httpx.AsyncClient, days: int = 3) -> lis
 
 async def fetch_latest_finance(client: httpx.AsyncClient) -> Optional[dict]:
     try:
-        url = "http://127.0.0.1:8005/api/v1/kakeibo/finance/history?limit=1"
+        url = f"{KAKEIBO_API_URL}/api/v1/kakeibo/finance/history?limit=1"
         res = await get_with_retry(client, url, timeout=TIMEOUT)
         if res.status_code == 200:
             res_data = res.json()
@@ -145,7 +150,7 @@ async def fetch_latest_finance(client: httpx.AsyncClient) -> Optional[dict]:
 
 async def fetch_recent_finance(client: httpx.AsyncClient, days: int = 3) -> list:
     try:
-        url = "http://127.0.0.1:8005/api/v1/kakeibo/finance/history?limit=50"
+        url = f"{KAKEIBO_API_URL}/api/v1/kakeibo/finance/history?limit=50"
         res = await get_with_retry(client, url, timeout=TIMEOUT)
         if res.status_code == 200:
             res_data = res.json()
@@ -168,7 +173,7 @@ async def fetch_recent_finance(client: httpx.AsyncClient, days: int = 3) -> list
 
 async def fetch_kakeibo_summary(client: httpx.AsyncClient, base_defense_balance: int = 54000) -> dict:
     try:
-        url = f"http://127.0.0.1:8005/api/v1/kakeibo/summary?base_defense_balance={base_defense_balance}"
+        url = f"{KAKEIBO_API_URL}/api/v1/kakeibo/summary?base_defense_balance={base_defense_balance}"
         res = await get_with_retry(client, url, timeout=TIMEOUT)
         if res.status_code == 200:
             res_data = res.json()
@@ -186,7 +191,7 @@ async def fetch_kakeibo_summary(client: httpx.AsyncClient, base_defense_balance:
 
 async def fetch_routines(client: httpx.AsyncClient) -> list:
     try:
-        url = "http://127.0.0.1:8002/api/v1/calendar/routines"
+        url = f"{CALENDAR_API_URL}/api/v1/calendar/routines"
         res = await get_with_retry(client, url, timeout=TIMEOUT)
         if res.status_code == 200:
             return res.json()
@@ -196,11 +201,12 @@ async def fetch_routines(client: httpx.AsyncClient) -> list:
 
 @router.get("/summary")
 async def get_dashboard_summary(
+    request: Request,
     period: str = "all",
     base_defense_balance: int = 54000,
     session: Session = Depends(get_session),
     user_id: int = Depends(get_current_user_id),
-    username: str = Depends(get_current_username)
+    username: str = Depends(get_current_username),
 ):
     # Vision目標データの取得 (Hubで管理)
     latest_vision = session.exec(select(Vision).where(Vision.user_id == user_id, Vision.is_active == True).order_by(Vision.recorded_at.desc())).first()
@@ -259,8 +265,11 @@ async def get_dashboard_summary(
     diff_sec = (vision_target_dt - now).total_seconds()
     remaining_days = max(0, int(diff_sec // 86400) if diff_sec >= 0 else 0)
 
+    auth_header = request.headers.get("Authorization")
+    headers = {"Authorization": auth_header} if auth_header else {}
+
     # 2. 各個別スポークから最新のログデータを「並行」且つ「単一クライアント」で非同期取得
-    async with httpx.AsyncClient() as client:
+    async with httpx.AsyncClient(headers=headers) as client:
         tasks = [
             fetch_latest_health(client),
             fetch_latest_pdca(client),
@@ -299,7 +308,8 @@ async def get_dashboard_summary(
         try:
             tx_stmt = select(func.sum(KakeiboTransaction.amount)).where(
                 KakeiboTransaction.recorded_at >= start_of_month,
-                KakeiboTransaction.recorded_at < end_of_month
+                KakeiboTransaction.recorded_at < end_of_month,
+                KakeiboTransaction.user_id == user_id
             )
             local_total_spent = session.exec(tx_stmt).one() or 0
         except Exception:
@@ -403,11 +413,11 @@ async def get_dashboard_summary(
 @router.get("/summary/db-stats")
 async def get_db_stats(session: Session = Depends(get_session), user_id: int = Depends(get_current_user_id)):
     try:
-        kakeibo_count = session.exec(select(func.count(KakeiboTransaction.id))).one()
-        health_count = session.exec(select(func.count(LifeStatusLog.id))).one()
-        study_count = session.exec(select(func.count(StudyPDCALog.id))).one()
+        kakeibo_count = session.exec(select(func.count(KakeiboTransaction.id)).where(KakeiboTransaction.user_id == user_id)).one()
+        health_count = session.exec(select(func.count(LifeStatusLog.id)).where(LifeStatusLog.user_id == user_id)).one()
+        study_count = session.exec(select(func.count(StudyPDCALog.id)).where(StudyPDCALog.user_id == user_id)).one()
         vision_count = session.exec(select(func.count(Vision.id)).where(Vision.user_id == user_id)).one()
-        thought_count = session.exec(select(func.count(ThoughtsLog.id))).one()
+        thought_count = session.exec(select(func.count(ThoughtsLog.id)).where(ThoughtsLog.user_id == user_id)).one()
         
         return {
             "success": True,

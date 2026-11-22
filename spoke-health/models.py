@@ -31,10 +31,11 @@ class HealthCreate(SQLModel):
 class Health(HealthCreate, table=True):
     __tablename__ = "health"
     id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(default=1, index=True)
     recorded_at: datetime = Field(default_factory=datetime.now)
 
 class LifeStatusLogCreate(SQLModel):
-    user_id: str = Field(default="1")
+    user_id: int = Field(default=1, index=True)
     date: dt_date = Field(default_factory=dt_date.today)
     sleep_hours: float
     water_intake: float

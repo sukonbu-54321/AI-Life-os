@@ -3,7 +3,7 @@ from datetime import datetime, date as dt_date
 from typing import Optional
 
 class ThoughtsLogCreate(SQLModel):
-    user_id: str = Field(default="1")
+    user_id: int = Field(default=1, index=True)
     date: dt_date = Field(default_factory=dt_date.today)
     category: str # 'idea', 'insight', 'doc'
     content: str = Field(max_length=5000)

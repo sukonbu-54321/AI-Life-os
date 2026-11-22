@@ -8,6 +8,20 @@ interface MagicConsoleProps {
   onParsed?: () => void;
 }
 
+function getAuthHeaders(includeJsonContentType = false): HeadersInit {
+    const headers: Record<string, string> = {};
+    if (includeJsonContentType) {
+        headers["Content-Type"] = "application/json";
+    }
+    if (typeof window !== "undefined") {
+      const token = localStorage.getItem("my_life_os_token");
+      if (token){
+        headers["Authorization"] = `Bearer ${token}`;
+      }       
+    }
+    return headers;
+}
+
 export default function MagicConsole({ onParsed }: MagicConsoleProps) {
   const [inputVal, setInputVal] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
@@ -86,7 +100,6 @@ export default function MagicConsole({ onParsed }: MagicConsoleProps) {
       }
 
       const payload = {
-        user_id: "1",
         date: new Date().toISOString().split('T')[0],
         sleep_hours: sleepHours,
         water_intake: waterIntake,
@@ -112,7 +125,6 @@ export default function MagicConsole({ onParsed }: MagicConsoleProps) {
         .trim() || "自己投資タスク";
 
       const payload = {
-        user_id: "1",
         date: new Date().toISOString().split('T')[0],
         plan_task: planTask,
         pomodoro_count: pomodoroCount,
@@ -150,7 +162,7 @@ export default function MagicConsole({ onParsed }: MagicConsoleProps) {
       const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000";
       const response = await fetch(`${apiBaseUrl}/api/v1/command/parse`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({ query }),
       });
 

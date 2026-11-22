@@ -13,7 +13,7 @@ class CalendarEventCreate(SQLModel):
 
 class CalendarEvent(CalendarEventCreate, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
-    user_id: int = Field(default=1)
+    user_id: int = Field(default=1, index=True)
     recorded_at: datetime = Field(default_factory=datetime.now)
 
 class RoutineCreate(SQLModel):

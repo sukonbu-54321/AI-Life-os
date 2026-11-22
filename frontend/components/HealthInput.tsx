@@ -8,6 +8,20 @@ interface HealthInputComponentProps {
   onResult?: () => void;
 }
 
+function getAuthHeaders(includeJsonContentType = false): HeadersInit {
+    const headers: Record<string, string> = {};
+    if (includeJsonContentType) {
+        headers["Content-Type"] = "application/json";
+    }
+    if (typeof window !== "undefined") {
+        const token = localStorage.getItem("my_life_os_token");
+      if (token){
+        headers["Authorization"] = `Bearer ${token}`;
+      }    
+    }
+    return headers;
+}
+
 export default function HealthInputComponent({ onResult }: HealthInputComponentProps) {
   // Daily Life Status States
   const [sleepHours, setSleepHours] = useState<number>(7.0);
@@ -83,6 +97,7 @@ export default function HealthInputComponent({ onResult }: HealthInputComponentP
       const healthApiUrl = process.env.NEXT_PUBLIC_HEALTH_API_URL || "http://127.0.0.1:8006";
       const res = await fetch(`${healthApiUrl}/api/v1/status/upload-image`, {
         method: 'POST',
+        headers: getAuthHeaders(false),
         body: formData,
       });
 
@@ -110,7 +125,6 @@ export default function HealthInputComponent({ onResult }: HealthInputComponentP
     const today = new Date().toISOString().split('T')[0];
     
     const payload = {
-      user_id: "1",
       date: today,
       sleep_hours: sleepHours,
       water_intake: waterIntake,

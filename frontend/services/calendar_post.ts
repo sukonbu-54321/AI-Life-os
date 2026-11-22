@@ -15,28 +15,11 @@ function getAuthHeaders(includeJsonContentType = false): HeadersInit {
   }
   if (typeof window !== "undefined") {
     const token = localStorage.getItem("my_life_os_token");
-    if (token && token !== "dev-guest-token") {
+    if (token){
       headers["Authorization"] = `Bearer ${token}`;
-    }
+    }    
   }
   return headers;
-}
-
-async function ensureValidToken(): Promise<void> {
-  if (typeof window === "undefined") return;
-  const existing = localStorage.getItem("my_life_os_token");
-  if (existing && existing !== "dev-guest-token") return;
-  try {
-    const res = await fetch(`${BASE_URL}/auth/guest`, { method: "POST" });
-    if (res.ok) {
-      const data = await res.json();
-      if (data?.token) {
-        localStorage.setItem("my_life_os_token", data.token);
-      }
-    }
-  } catch {
-    // ゲストトークン取得失敗時はフォールバックに任せる
-  }
 }
 
 export interface CalendarEventCreate {
@@ -82,7 +65,6 @@ async function handleError(res: Response, defaultMessage: string) {
 export const calendarService = {
   async getEvents(startDate?: string, endDate?: string): Promise<CalendarEvent[]> {
     try {
-      await ensureValidToken();
       const url = new URL(`${BASE_URL}/calendar`);
       if (startDate) url.searchParams.append("start_date", startDate);
       if (endDate) url.searchParams.append("end_date", endDate);
@@ -137,7 +119,6 @@ export const calendarService = {
 
   async getRoutines(): Promise<Routine[]> {
     try {
-      await ensureValidToken();
       const res = await fetch(`${BASE_URL}/calendar/routines`, {
         headers: getAuthHeaders(false),
       });
@@ -150,7 +131,6 @@ export const calendarService = {
   },
 
   async createRoutine(title: string, targetHour: number = 9): Promise<Routine> {
-    await ensureValidToken();
     const res = await fetch(`${BASE_URL}/calendar/routines`, {
       method: "POST",
       headers: getAuthHeaders(true),

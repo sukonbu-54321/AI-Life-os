@@ -5,10 +5,9 @@ from typing import List, Optional
 from database import get_session
 from datetime import datetime
 from models import CalendarEvent, CalendarEventCreate, Routine, RoutineCreate
+from dependencies import get_current_user_id
 
 router = APIRouter(prefix="/calendar", tags=["Calendar"])
-
-from dependencies import get_current_user_id
 
 @router.post("", response_model=CalendarEvent, status_code=status.HTTP_201_CREATED)
 @router.post("/", response_model=CalendarEvent, status_code=status.HTTP_201_CREATED, include_in_schema=False)
@@ -47,12 +46,14 @@ async def get_events(
         raise HTTPException(status_code=500, detail="Failed to fetch events")
 
 @router.patch("/{event_id}", response_model=CalendarEvent)
-async def toggle_event_status(event_id: int, session: Session = Depends(get_session)):
+async def toggle_event_status(event_id: int, session: Session = Depends(get_session), user_id: int = Depends(get_current_user_id)):
     """イベントの完了フラグを反転（ボーナス進捗のトリガー）"""
-    db_event = session.get(CalendarEvent, event_id)
+    stmt = select(CalendarEvent).where(CalendarEvent.id == event_id, CalendarEvent.user_id == user_id)
+    db_event = session.exec(stmt).first()
     if not db_event:
         raise HTTPException(status_code=404, detail="Event not found")
-    
+    if db_event.user_id != user_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="このイベントを操作する権限がありません。")
     db_event.is_completed = not db_event.is_completed
     session.add(db_event)
     try:
@@ -64,11 +65,15 @@ async def toggle_event_status(event_id: int, session: Session = Depends(get_sess
     return db_event
 
 @router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_event(event_id: int, session: Session = Depends(get_session)):
+async def delete_event(event_id: int, session: Session = Depends(get_session), user_id: int = Depends(get_current_user_id)):
     """イベントの削除"""
-    db_event = session.get(CalendarEvent, event_id)
+
+    stmt = select(CalendarEvent).where(CalendarEvent.id == event_id, CalendarEvent.user_id == user_id)
+    db_event = session.exec(stmt).first()
     if not db_event:
         raise HTTPException(status_code=404, detail="Event not found")
+    if db_event.user_id != user_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="このイベントを削除する権限がありません。")
     session.delete(db_event)
     try:
         session.commit()
@@ -78,11 +83,14 @@ async def delete_event(event_id: int, session: Session = Depends(get_session)):
     return None
 
 @router.put("/{event_id}", response_model=CalendarEvent)
-async def update_event(event_id: int, event_data: CalendarEventCreate, session: Session = Depends(get_session)):
+async def update_event(event_id: int, event_data: CalendarEventCreate, session: Session = Depends(get_session),user_id: int = Depends(get_current_user_id)):
     """イベントの更新（安全なデータ変更）"""
-    db_event = session.get(CalendarEvent, event_id)
+    stmt = select(CalendarEvent).where(CalendarEvent.id == event_id, CalendarEvent.user_id == user_id)
+    db_event = session.exec(stmt).first()
     if not db_event:
         raise HTTPException(status_code=404, detail="Event not found")
+    if db_event.user_id != user_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="このイベントを更新する権限がありません。")
     
     update_data = event_data.model_dump(exclude_unset=True)
     for key, value in update_data.items():
@@ -116,6 +124,7 @@ async def get_routines(session: Session = Depends(get_session), user_id: int = D
             routines = session.exec(statement).all()
         return routines
     except Exception as e:
+        session.rollback()
         raise HTTPException(status_code=500, detail="Failed to fetch routines")
 
 @router.post("/routines", response_model=Routine)
@@ -133,11 +142,14 @@ async def create_routine(routine_data: RoutineCreate, session: Session = Depends
     return db_routine
 
 @router.patch("/routines/{routine_id}/check", response_model=Routine)
-async def toggle_routine_check(routine_id: int, session: Session = Depends(get_session)):
+async def toggle_routine_check(routine_id: int, session: Session = Depends(get_session),user_id: int = Depends(get_current_user_id)):
     """ルーティンの完了チェック（継続日数の増減）"""
-    db_routine = session.get(Routine, routine_id)
+    stmt = select(Routine).where(Routine.id == routine_id, Routine.user_id == user_id)
+    db_routine = session.exec(stmt).first()
     if not db_routine:
         raise HTTPException(status_code=404, detail="Routine not found")
+    if db_routine.user_id != user_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="このイベントを完了する権限がありません。")
     
     db_routine.is_completed_today = not db_routine.is_completed_today
     if db_routine.is_completed_today:
@@ -156,11 +168,15 @@ async def toggle_routine_check(routine_id: int, session: Session = Depends(get_s
     return db_routine
 
 @router.delete("/routines/{routine_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_routine(routine_id: int, session: Session = Depends(get_session)):
+async def delete_routine(routine_id: int, session: Session = Depends(get_session),user_id: int = Depends(get_current_user_id)):
     """ルーティンの削除"""
-    db_routine = session.get(Routine, routine_id)
+    stmt = select(Routine).where(Routine.id == routine_id, Routine.user_id == user_id)
+    db_routine = session.exec(stmt).first()
     if not db_routine:
         raise HTTPException(status_code=404, detail="Routine not found")
+    if db_routine.user_id != user_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="このルーティンを消去する権限がありません。")
+    
     session.delete(db_routine)
     try:
         session.commit()

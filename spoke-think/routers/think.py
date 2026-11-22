@@ -18,7 +18,7 @@ class ChatRequest(BaseModel):
     history: List[ChatMessage] = []
 
 @router.post("/chat")
-async def post_thought_chat(request: ChatRequest):
+async def post_thought_chat(request: ChatRequest,user_id: int = Depends(get_current_user_id)):
     try:
         user_message_text = request.message.strip()
         if not user_message_text:
@@ -39,13 +39,15 @@ async def post_thought_chat(request: ChatRequest):
 @router.post("/save", status_code=status.HTTP_201_CREATED)
 async def save_thought_document(
     data: ThoughtsLogCreate,
-    session: Session = Depends(get_session)
+    session: Session = Depends(get_session),
+    user_id: int = Depends(get_current_user_id)
 ):
     try:
         if len(data.content) > 5000:
             raise HTTPException(status_code=400, detail="容量防衛のため、内容は5000文字以下にしてください。")
 
         db_log = ThoughtsLog.model_validate(data)
+        db_log.user_id = user_id
         session.add(db_log)
         session.commit()
         session.refresh(db_log)
@@ -58,9 +60,9 @@ async def save_thought_document(
         raise HTTPException(status_code=500, detail="思考ログの保存に失敗しました。")
 
 @router.get("/documents")
-async def get_saved_documents(session: Session = Depends(get_session)):
+async def get_saved_documents(session: Session = Depends(get_session),user_id: int = Depends(get_current_user_id)):
     try:
-        stmt = select(ThoughtsLog).order_by(ThoughtsLog.created_at.desc())
+        stmt = select(ThoughtsLog).where(ThoughtsLog.user_id == user_id).order_by(ThoughtsLog.created_at.desc())
         docs = session.exec(stmt).all()
         return {"success": True, "data": docs}
     except Exception as e:

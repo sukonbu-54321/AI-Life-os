@@ -9,23 +9,30 @@ export interface ThoughtMessage {
 export interface ThoughtsLogInput {
   category: "idea" | "insight" | "doc";
   content: string;
-  user_id?: string;
+  user_id?: number;
   date?: string;
+}
+
+function getAuthHeaders(includeJsonContentType = false): HeadersInit {
+  const headers: Record<string, string> = {};
+  if (includeJsonContentType) {
+    headers["Content-Type"] = "application/json";
+  }
+  if (typeof window !== "undefined") {
+      const token = localStorage.getItem("my_life_os_token");
+    if (token){
+      headers["Authorization"] = `Bearer ${token}`;
+    }    
+  }
+  return headers;
 }
 
 export const thoughtService = {
   // チャットメッセージの送信（一時履歴をボディに含める）
   async postChatMessage(message: string, history: ThoughtMessage[]) {
-    const headers: HeadersInit = { "Content-Type": "application/json" };
-    if (typeof window !== 'undefined') {
-      const token = localStorage.getItem('my_life_os_token');
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-    }
     const res = await fetch(`${BASE_URL}/api/v1/thought/chat`, {
       method: "POST",
-      headers,
+      headers: getAuthHeaders(true),
       body: JSON.stringify({ message, history })
     });
     if (!res.ok) throw new Error("Failed to send message to AI Counselor");
@@ -37,19 +44,11 @@ export const thoughtService = {
     const payload = {
       category: data.category,
       content: data.content,
-      user_id: data.user_id || "1",
       date: data.date || new Date().toISOString().split("T")[0]
     };
-    const headers: HeadersInit = { "Content-Type": "application/json" };
-    if (typeof window !== 'undefined') {
-      const token = localStorage.getItem('my_life_os_token');
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-    }
     const res = await fetch(`${BASE_URL}/api/v1/thought/save`, {
       method: "POST",
-      headers,
+      headers:getAuthHeaders(true),
       body: JSON.stringify(payload)
     });
     if (!res.ok) throw new Error("Failed to save thought document");
@@ -58,15 +57,8 @@ export const thoughtService = {
 
   // 保存済みのドキュメント一覧を取得
   async fetchSavedDocuments() {
-    const headers: HeadersInit = {};
-    if (typeof window !== 'undefined') {
-      const token = localStorage.getItem('my_life_os_token');
-      if (token) {
-        headers['Authorization'] = `Bearer ${token}`;
-      }
-    }
     const res = await fetch(`${BASE_URL}/api/v1/thought/documents`, {
-      headers
+      headers: getAuthHeaders()
     });
     if (!res.ok) throw new Error("Failed to fetch thought documents");
     return res.json();

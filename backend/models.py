@@ -32,6 +32,7 @@ class HealthCreate(SQLModel):
 
 class Health(HealthCreate, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(default=1, index=True)
     recorded_at: datetime = Field(default_factory=datetime.now)
 
 
@@ -46,7 +47,7 @@ class VisionCreate(SQLModel):
 class Vision(VisionCreate, table=True):
     model_config = ConfigDict(populate_by_name=True)
     id: Optional[int] = Field(default=None, primary_key=True)
-    user_id: int = Field(default=1)
+    user_id: int = Field(default=1, index=True)
     recorded_at: datetime = Field(default_factory=datetime.now)
 
 class SelfInvestmentCreate(SQLModel):
@@ -56,6 +57,7 @@ class SelfInvestmentCreate(SQLModel):
 
 class SelfInvestment(SelfInvestmentCreate, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(default=1, index=True)
     impact_score: float = 0.0
     recorded_at: datetime = Field(default_factory=datetime.now)
 
@@ -65,6 +67,7 @@ class DailyInsightCreate(SQLModel):
 
 class DailyInsight(DailyInsightCreate, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(default=1, index=True)
     recorded_at: datetime = Field(default_factory=datetime.now)
 
 class CalendarEventCreate(SQLModel):
@@ -79,7 +82,7 @@ class CalendarEventCreate(SQLModel):
 class CalendarEvent(CalendarEventCreate, table=True):
     model_config = ConfigDict(populate_by_name=True)
     id: Optional[int] = Field(default=None, primary_key=True)
-    user_id: int = Field(default=1)
+    user_id: int = Field(default=1, index=True)
     recorded_at: datetime = Field(default_factory=datetime.now)
 
 class RoutineCreate(SQLModel):
@@ -90,7 +93,7 @@ class RoutineCreate(SQLModel):
 
 class Routine(RoutineCreate, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
-    user_id: int = Field(default=1)
+    user_id: int = Field(default=1, index=True)
     updated_at: datetime = Field(default_factory=datetime.now)
 
 # --- ★新規追加: Kakeibo (家計簿) ---
@@ -102,7 +105,8 @@ class KakeiboTransactionCreate(SQLModel):
 
 class KakeiboTransaction(KakeiboTransactionCreate, table=True):
     model_config = ConfigDict(populate_by_name=True)
-    id: Optional[int] = Field(default=None, primary_key=True)
+    id: Optional[int] = Field(default=None,primary_key=True)
+    user_id: int = Field(default=1, index=True)
     recorded_at: datetime = Field(default_factory=datetime.now)
 
 class KakeiboFixedCostCreate(SQLModel):
@@ -113,6 +117,7 @@ class KakeiboFixedCostCreate(SQLModel):
 
 class KakeiboFixedCost(KakeiboFixedCostCreate, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(default=1, index=True)
     is_active: bool = Field(default=True)
 
 class KakeiboBudgetCreate(SQLModel):
@@ -121,11 +126,13 @@ class KakeiboBudgetCreate(SQLModel):
 
 class KakeiboBudget(KakeiboBudgetCreate, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(default=1, index=True)
     recorded_at: datetime = Field(default_factory=datetime.now)
 
 # --- ★新規追加: Thought Dialogue (AI参謀チャット) ---
 class ThoughtMessage(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(default=1, index=True)
     role: str # "user" または "assistant"
     content: str
     recorded_at: datetime = Field(default_factory=datetime.now)
@@ -133,7 +140,6 @@ class ThoughtMessage(SQLModel, table=True):
 # --- ★統合仕様書に基づく新日次ログモデル ---
 
 class ThoughtsLogCreate(SQLModel):
-    user_id: str = Field(default="1")
     date: dt_date = Field(default_factory=dt_date.today)
     category: str # 'idea', 'insight', 'doc'
     content: str = Field(max_length=5000)
@@ -141,6 +147,7 @@ class ThoughtsLogCreate(SQLModel):
 class ThoughtsLog(ThoughtsLogCreate, table=True):
     __tablename__ = "thoughts_logs"
     id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(default=1, index=True)
     created_at: datetime = Field(default_factory=datetime.now)
     
     __table_args__ = (
@@ -148,7 +155,6 @@ class ThoughtsLog(ThoughtsLogCreate, table=True):
     )
 
 class StudyPDCALogCreate(SQLModel):
-    user_id: str = Field(default="1")
     date: dt_date = Field(default_factory=dt_date.today)
     plan_task: str = Field(max_length=255)
     pomodoro_count: int = Field(default=0)
@@ -159,13 +165,12 @@ class StudyPDCALogCreate(SQLModel):
 class StudyPDCALog(StudyPDCALogCreate, table=True):
     __tablename__ = "study_pdca_logs"
     id: Optional[int] = Field(default=None, primary_key=True)
-    
+    user_id: int = Field(default=1, index=True)
     __table_args__ = (
         UniqueConstraint("user_id", "date", name="unique_user_date_study"),
     )
 
 class FiveAssetsLogCreate(SQLModel):
-    user_id: str = Field(default="1")
     date: dt_date = Field(default_factory=dt_date.today)
     noise_expense: int = Field(default=0)
     investment_amount: int = Field(default=0)
@@ -175,13 +180,12 @@ class FiveAssetsLogCreate(SQLModel):
 class FiveAssetsLog(FiveAssetsLogCreate, table=True):
     __tablename__ = "five_assets_logs"
     id: Optional[int] = Field(default=None, primary_key=True)
-    
+    user_id: int = Field(default=1, index=True)
     __table_args__ = (
         UniqueConstraint("user_id", "date", name="unique_user_date_finance"),
     )
 
 class LifeStatusLogCreate(SQLModel):
-    user_id: str = Field(default="1")
     date: dt_date = Field(default_factory=dt_date.today)
     sleep_hours: float
     water_intake: float
@@ -192,7 +196,7 @@ class LifeStatusLogCreate(SQLModel):
 class LifeStatusLog(LifeStatusLogCreate, table=True):
     __tablename__ = "life_status_logs"
     id: Optional[int] = Field(default=None, primary_key=True)
-    
+    user_id: int = Field(default=1, index=True)
     __table_args__ = (
         UniqueConstraint("user_id", "date", name="unique_user_date_health"),
     )
@@ -208,4 +212,4 @@ class User(SQLModel, table=True):
     username: str = Field(index=True, unique=True)
     email: str = Field(index=True, unique=True)
     hashed_password: str
-
+

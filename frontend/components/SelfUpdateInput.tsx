@@ -125,7 +125,6 @@ export default function SelfUpdateInput({ brainBuff = false, onResult }: SelfUpd
     }
 
     const payload = {
-      user_id: "1",
       date: new Date().toISOString().split('T')[0],
       plan_task: planTask.trim(),
       pomodoro_count: pomodoroCount,

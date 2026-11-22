@@ -4,7 +4,10 @@ import json
 import os
 import random
 import re
+import socket
+from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
+from urllib.parse import urlparse
 # pyrefly: ignore [missing-import]
 from dotenv import load_dotenv
 
@@ -35,9 +38,16 @@ def clean_json_string(text: str) -> str:
         return match.group(1).strip()
     return text
 
+def is_gemini_configured() -> bool:
+    """Gemini APIキーが設定され、かつテンプレートのプレースホルダーでないか検証"""
+    if not GEMINI_API_KEY:
+        return False
+    key = GEMINI_API_KEY.strip()
+    return bool(key and not key.startswith("your_gemini_api_key"))
+
 async def call_gemini_api(prompt: str) -> str:
     """Gemini APIキーが存在する場合にGeminiを利用する処理（SSL検証・フォールバック対応）"""
-    if not GEMINI_API_KEY:
+    if not is_gemini_configured():
         return ""
     
     # 試行するモデル候補
@@ -78,8 +88,24 @@ async def call_gemini_api(prompt: str) -> str:
 
     return ""
 
+def is_ollama_port_reachable() -> bool:
+    """Ollamaのポートがローカルでリッスンしているかを高速（0.2s）に検証"""
+    try:
+        parsed = urlparse(OLLAMA_URL)
+        host = parsed.hostname or "127.0.0.1"
+        port = parsed.port or 11434
+        if host in ("localhost", "127.0.0.1"):
+            host = "127.0.0.1"
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.settimeout(0.2)
+            return s.connect_ex((host, port)) == 0
+    except Exception:
+        return False
+
 async def call_ollama_api(prompt: str) -> str:
     """ローカルのOllamaインスタンスを呼び出す処理"""
+    if not is_ollama_port_reachable():
+        return ""
     try:
         payload = {
             "model": OLLAMA_MODEL,
@@ -90,7 +116,8 @@ async def call_ollama_api(prompt: str) -> str:
                 "num_predict": 1024
             }
         }
-        async with httpx.AsyncClient(timeout=3.0) as client:
+        timeout_cfg = httpx.Timeout(connect=1.0, read=15.0, write=2.0, pool=2.0)
+        async with httpx.AsyncClient(timeout=timeout_cfg) as client:
             response = await client.post(OLLAMA_URL, json=payload)
             if response.status_code == 200:
                 result = response.json()
@@ -99,35 +126,142 @@ async def call_ollama_api(prompt: str) -> str:
         print(f"Local Ollama is not active or error: {e}")
     return ""
 
+async def check_ollama_health() -> Dict[str, Any]:
+    """Ollamaエンドポイントの疎通・稼働状態を検証"""
+    if not is_ollama_port_reachable():
+        return {
+            "available": False,
+            "url": OLLAMA_URL,
+            "model": OLLAMA_MODEL,
+            "error": "Ollama service port is unreachable or inactive"
+        }
+    base_url = OLLAMA_URL.replace("/api/generate", "")
+    timeout_cfg = httpx.Timeout(connect=0.5, read=1.0, write=0.5, pool=0.5)
+    try:
+        async with httpx.AsyncClient(timeout=timeout_cfg) as client:
+            res = await client.get(f"{base_url}/api/tags")
+            if res.status_code == 200:
+                tags = res.json().get("models", [])
+                model_names = [m.get("name", "") for m in tags]
+                return {
+                    "available": True,
+                    "url": OLLAMA_URL,
+                    "model": OLLAMA_MODEL,
+                    "model_installed": any(OLLAMA_MODEL in m for m in model_names),
+                    "installed_models": model_names
+                }
+            return {
+                "available": False,
+                "url": OLLAMA_URL,
+                "model": OLLAMA_MODEL,
+                "error": f"Ollama HTTP status {res.status_code}"
+            }
+    except Exception as e:
+        return {
+            "available": False,
+            "url": OLLAMA_URL,
+            "model": OLLAMA_MODEL,
+            "error": str(e)
+        }
+
+async def verify_alternative_providers() -> Dict[str, Any]:
+    """
+    代替（Alternative: alt）プロバイダー検証・ヘルスチェック機能:
+    Gemini・Ollama・ヒューリスティックの各プロバイダー状態と、
+    現在有効なプライマリおよび代替（フォールバック）ルーティングチェーンを検証して診断結果を返却する。
+    """
+    gemini_ready = is_gemini_configured()
+    ollama_status = await check_ollama_health()
+
+    prefer_gemini = (AI_PROVIDER == "gemini") or (AI_PROVIDER == "auto" and ENVIRONMENT == "production")
+
+    if prefer_gemini:
+        primary = "gemini"
+        alternative = "ollama"
+    else:
+        primary = "ollama"
+        alternative = "gemini"
+
+    # 実際に動作可能な最優先プロバイダー判定
+    if primary == "gemini" and gemini_ready:
+        active_provider = "gemini"
+    elif primary == "ollama" and ollama_status["available"]:
+        active_provider = "ollama"
+    elif alternative == "gemini" and gemini_ready:
+        active_provider = "gemini"
+    elif alternative == "ollama" and ollama_status["available"]:
+        active_provider = "ollama"
+    else:
+        active_provider = "heuristic"
+
+    return {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "environment": ENVIRONMENT,
+        "configured_mode": AI_PROVIDER,
+        "routing": {
+            "primary": primary,
+            "alternative": alternative,
+            "ultimate_fallback": "heuristic",
+            "active_effective_provider": active_provider
+        },
+        "providers": {
+            "gemini": {
+                "configured": gemini_ready,
+                "model": GEMINI_MODEL,
+                "status": "ready" if gemini_ready else "unconfigured_or_placeholder"
+            },
+            "ollama": ollama_status,
+            "heuristic": {
+                "available": True,
+                "status": "ready (always active fallback)"
+            }
+        }
+    }
+
+async def generate_ai_text_with_metadata(prompt: str) -> Dict[str, Any]:
+    """
+    代替（alt）プロバイダー検証を組み込んだテキスト生成:
+    試行されたプロバイダー、フォールバック発生の有無、最終回答元をメタデータ付きで返却する。
+    """
+    prefer_gemini = (AI_PROVIDER == "gemini") or (AI_PROVIDER == "auto" and ENVIRONMENT == "production")
+    tried = []
+
+    if prefer_gemini:
+        # 1. Gemini
+        tried.append("gemini")
+        if is_gemini_configured():
+            res = await call_gemini_api(prompt)
+            if res:
+                return {"text": res, "provider": "gemini", "fallback_used": False, "tried": tried}
+        # 2. Ollama (Alternative)
+        tried.append("ollama")
+        res = await call_ollama_api(prompt)
+        if res:
+            return {"text": res, "provider": "ollama", "fallback_used": True, "tried": tried}
+    else:
+        # 1. Ollama
+        tried.append("ollama")
+        res = await call_ollama_api(prompt)
+        if res:
+            return {"text": res, "provider": "ollama", "fallback_used": False, "tried": tried}
+        # 2. Gemini (Alternative)
+        tried.append("gemini")
+        if is_gemini_configured():
+            res = await call_gemini_api(prompt)
+            if res:
+                return {"text": res, "provider": "gemini", "fallback_used": True, "tried": tried}
+
+    return {"text": "", "provider": "none", "fallback_used": True, "tried": tried}
+
 async def generate_ai_text(prompt: str) -> str:
     """
     ハイブリッドAIルーティング:
     - AI_PROVIDER='gemini' または 本番環境 (ENVIRONMENT='production'): Gemini API優先
     - AI_PROVIDER='ollama' または 開発環境 (ENVIRONMENT='development'): Ollama優先
-    - いずれかが失敗した場合はもう一方へフォールバック
+    - いずれかが失敗した場合はもう一方へフォールバック (alt検証対応)
     """
-    prefer_gemini = (AI_PROVIDER == "gemini") or (AI_PROVIDER == "auto" and ENVIRONMENT == "production")
-
-    if prefer_gemini:
-        # 1. Gemini 優先
-        res = await call_gemini_api(prompt)
-        if res:
-            return res
-        # 2. Ollama フォールバック
-        res = await call_ollama_api(prompt)
-        if res:
-            return res
-    else:
-        # 1. Ollama 優先（開発環境でのローカル実行）
-        res = await call_ollama_api(prompt)
-        if res:
-            return res
-        # 2. Gemini フォールバック（Ollama未起動時やエラー時）
-        res = await call_gemini_api(prompt)
-        if res:
-            return res
-
-    return ""
+    meta = await generate_ai_text_with_metadata(prompt)
+    return meta["text"]
 
 async def ask_strategy_ai(context_data: str, delta: float, past_learning: str, username: str = "すこんぶ") -> str:
     status_msg = f"現在は理想より {delta:.4f}% リードしています。この調子で進めましょう！" if delta >= 0 \

@@ -45,31 +45,28 @@ export default function AuthModal({ theme = 'cyberpunk', onAuthChange, inline = 
     setLoading(true);
     const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000";
     try {
-      let token = "dev-guest-token";
-      let user = "すこんぶ";
+      // 1. バックエンドのゲストAPIを叩く
+      const res = await fetch(`${apiBaseUrl}/api/v1/auth/guest`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
       
-      try {
-        const res = await fetch(`${apiBaseUrl}/api/v1/auth/guest`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.token) token = data.token;
-          if (data.username) user = data.username;
-        }
-      } catch (e) {
-        console.warn("バックエンド接続エラーのためローカルトークンを使用します", e);
+      const data = await res.json();
+      
+      // 2. 失敗した場合はエラーを表示して中断（偽トークンを作らない！）
+      if (!res.ok) {
+        throw new Error(data.detail || 'ゲストログインに失敗しました。');
       }
 
-      localStorage.setItem('my_life_os_token', token);
-      localStorage.setItem('my_life_os_username', user);
-      setAuthedUser(user);
+      localStorage.setItem('my_life_os_token', data.token);
+      localStorage.setItem('my_life_os_username', data.username);
+      setAuthedUser(data.username);
       setIsOpen(false);
+      alert(`ゲストとしてログインしました（ユーザー: ${data.username}）`);
       if (onAuthChange) onAuthChange();
     } catch (err: any) {
       console.error(err);
-      setErrorMsg('ゲストログインに失敗しました。');
+      setErrorMsg(err.message || '通信エラー: バックエンドが起動しているか確認してください。');
     } finally {
       setLoading(false);
     }

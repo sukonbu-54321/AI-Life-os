@@ -3,27 +3,28 @@ from sqlmodel import Session, select
 from database import get_session
 from models import SelfInvestment, SelfInvestmentCreate, StudyPDCALog, StudyPDCALogCreate
 from datetime import date
+from dependencies import get_current_user_id
 
 router = APIRouter()
 
 @router.post("/self-investment")
-async def log_investment(data: SelfInvestmentCreate, session: Session = Depends(get_session)):
+async def log_investment(data: SelfInvestmentCreate, session: Session = Depends(get_session),user_id: int = Depends(get_current_user_id)):
     try:
         minutes = data.duration_minutes
         calculated_score = (minutes / 60) * 0.001  # 1時間で0.001%ブースト
 
         db_Self = SelfInvestment(
             **data.model_dump(),
+            user_id=user_id,
             impact_score=calculated_score
         )
         session.add(db_Self)
-        session.commit()
-        session.refresh(db_Self)
+        session.flush()
 
         # 連結ロジック: 自己投資が記録されたら、当日のstudy_pdca_logsのpomodoro_countに加算するなどの連動を行う
         # 1ポモドーロ = 25分換算でポモドーロ回数を概算加算
         today = date.today()
-        stmt = select(StudyPDCALog).where(StudyPDCALog.user_id == "1", StudyPDCALog.date == today)
+        stmt = select(StudyPDCALog).where(StudyPDCALog.user_id == user_id, StudyPDCALog.date == today)
         db_pdca = session.exec(stmt).first()
         
         calculated_pomodoros = max(1, round(minutes / 25))
@@ -34,7 +35,7 @@ async def log_investment(data: SelfInvestmentCreate, session: Session = Depends(
             session.add(db_pdca)
         else:
             db_pdca = StudyPDCALog(
-                user_id="1",
+                user_id=user_id,
                 date=today,
                 plan_task=data.activity_name,
                 pomodoro_count=calculated_pomodoros,
@@ -51,12 +52,12 @@ async def log_investment(data: SelfInvestmentCreate, session: Session = Depends(
 
 # 新規追加: 日次PDCAのUpsertエンドポイント
 @router.post("/pdca", status_code=status.HTTP_201_CREATED)
-async def upsert_pdca(data: StudyPDCALogCreate, session: Session = Depends(get_session)):
+async def upsert_pdca(data: StudyPDCALogCreate, session: Session = Depends(get_session),user_id: int = Depends(get_current_user_id)):
     try:
         # 日付とuser_idで既存レコードを検索
         stmt = select(StudyPDCALog).where(
-            StudyPDCALog.user_id == data.user_id,
-            StudyPDCALog.date == data.date
+            StudyPDCALog.date == data.date,
+            StudyPDCALog.user_id == user_id
         )
         db_pdca = session.exec(stmt).first()
 
@@ -71,6 +72,7 @@ async def upsert_pdca(data: StudyPDCALogCreate, session: Session = Depends(get_s
         else:
             # 新規レコードの登録
             db_pdca = StudyPDCALog.model_validate(data)
+            db_pdca.user_id = user_id
             session.add(db_pdca)
 
         session.commit()

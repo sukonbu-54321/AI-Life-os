@@ -2,8 +2,8 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlmodel import Session, select
 from database import get_session
 from models import ThoughtsLog, ThoughtsLogCreate
-from services.ai_service import chat_with_ollama
-from dependencies import get_current_username
+from services.ai_service import chat_with_ollama, verify_alternative_providers
+from dependencies import get_current_username,get_current_user_id
 from pydantic import BaseModel
 from typing import List, Optional
 from datetime import date
@@ -40,7 +40,8 @@ async def post_thought_chat(request: ChatRequest, username: str = Depends(get_cu
 @router.post("/save", status_code=status.HTTP_201_CREATED)
 async def save_thought_document(
     data: ThoughtsLogCreate,
-    session: Session = Depends(get_session)
+    session: Session = Depends(get_session),
+    user_id: int = Depends(get_current_user_id)
 ):
     try:
         if len(data.content) > 5000:
@@ -48,6 +49,7 @@ async def save_thought_document(
 
         # 日付とuser_idで重複がないかチェックする（thoughts_logsは同日内に複数ログ作成可能だが、unique_user_date_thought制約を適用）
         db_log = ThoughtsLog.model_validate(data)
+        db_log.user_id = user_id
         session.add(db_log)
         session.commit()
         session.refresh(db_log)
@@ -61,11 +63,21 @@ async def save_thought_document(
 
 # 保存済み思考ログの一覧取得
 @router.get("/documents")
-async def get_saved_documents(session: Session = Depends(get_session)):
+async def get_saved_documents(session: Session = Depends(get_session),user_id: int = Depends(get_current_user_id)):
     try:
-        stmt = select(ThoughtsLog).order_by(ThoughtsLog.created_at.desc())
+        stmt = select(ThoughtsLog).where(ThoughtsLog.user_id == user_id).order_by(ThoughtsLog.created_at.desc())
         docs = session.exec(stmt).all()
         return {"success": True, "data": docs}
     except Exception as e:
         print(f"Fetch Saved Documents Error: {e}")
         raise HTTPException(status_code=500, detail="保存済みログの取得に失敗しました。")
+
+# AIプロバイダー（プライマリ・代替/フォールバック）の健全性とルーティング状態の検証
+@router.get("/status")
+async def get_ai_status():
+    try:
+        report = await verify_alternative_providers()
+        return {"success": True, "data": report}
+    except Exception as e:
+        print(f"Fetch AI Provider Status Error: {e}")
+        raise HTTPException(status_code=500, detail="AI状態の検証に失敗しました。")

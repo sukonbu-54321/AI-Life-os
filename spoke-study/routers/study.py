@@ -9,23 +9,23 @@ from dependencies import get_current_user_id
 router = APIRouter(tags=["Study & Self Investment"])
 
 @router.post("/self-investment")
-async def log_investment(data: SelfInvestmentCreate, session: Session = Depends(get_session)):
+async def log_investment(data: SelfInvestmentCreate, session: Session = Depends(get_session),user_id: int = Depends(get_current_user_id)):
     try:
         minutes = data.duration_minutes
         calculated_score = (minutes / 60) * 0.001  # 1時間で0.001%ブースト
 
         db_Self = SelfInvestment(
             **data.model_dump(),
-            impact_score=calculated_score
+            user_id=user_id,
+            impact_score=calculated_score,
         )
         session.add(db_Self)
-        session.commit()
-        session.refresh(db_Self)
+        session.flush()
 
         # 連結ロジック: 自己投資が記録されたら、当日のstudy_pdca_logsのpomodoro_countに加算するなどの連動を行う
         # 1ポモドーロ = 25分換算でポモドーロ回数を概算加算
         today = date.today()
-        stmt = select(StudyPDCALog).where(StudyPDCALog.user_id == "1", StudyPDCALog.date == today)
+        stmt = select(StudyPDCALog).where(StudyPDCALog.user_id == user_id, StudyPDCALog.date == today)
         db_pdca = session.exec(stmt).first()
         
         calculated_pomodoros = max(1, round(minutes / 25))
@@ -36,7 +36,7 @@ async def log_investment(data: SelfInvestmentCreate, session: Session = Depends(
             session.add(db_pdca)
         else:
             db_pdca = StudyPDCALog(
-                user_id="1",
+                user_id=user_id,
                 date=today,
                 plan_task=data.activity_name,
                 pomodoro_count=calculated_pomodoros,
@@ -52,12 +52,12 @@ async def log_investment(data: SelfInvestmentCreate, session: Session = Depends(
         raise HTTPException(status_code=500, detail="記録の保存に失敗しました。")
 
 @router.post("/pdca", status_code=status.HTTP_201_CREATED)
-async def upsert_pdca(data: StudyPDCALogCreate, session: Session = Depends(get_session)):
+async def upsert_pdca(data: StudyPDCALogCreate, session: Session = Depends(get_session),user_id: int = Depends(get_current_user_id)):
     try:
         # 日付とuser_idで既存レコードを検索
         stmt = select(StudyPDCALog).where(
-            StudyPDCALog.user_id == data.user_id,
-            StudyPDCALog.date == data.date
+            StudyPDCALog.date == data.date,
+            StudyPDCALog.user_id == user_id,
         )
         db_pdca = session.exec(stmt).first()
 
@@ -72,6 +72,7 @@ async def upsert_pdca(data: StudyPDCALogCreate, session: Session = Depends(get_s
         else:
             # 新規レコードの登録
             db_pdca = StudyPDCALog.model_validate(data)
+            db_pdca.user_id = user_id
             session.add(db_pdca)
 
         session.commit()
@@ -83,9 +84,9 @@ async def upsert_pdca(data: StudyPDCALogCreate, session: Session = Depends(get_s
         raise HTTPException(status_code=500, detail="PDCAの保存に失敗しました。")
 
 @router.get("/self-investment/history")
-async def get_investment_history(limit: int = 50, session: Session = Depends(get_session)):
+async def get_investment_history(limit: int = 50, session: Session = Depends(get_session),user_id: int = Depends(get_current_user_id)):
     try:
-        stmt = select(SelfInvestment).order_by(SelfInvestment.recorded_at.desc()).limit(limit)
+        stmt = select(SelfInvestment).where(SelfInvestment.user_id == user_id).order_by(SelfInvestment.recorded_at.desc()).limit(limit)
         items = session.exec(stmt).all()
         return {"success": True, "data": items}
     except Exception as e:
@@ -93,9 +94,9 @@ async def get_investment_history(limit: int = 50, session: Session = Depends(get
         raise HTTPException(status_code=500, detail="自己投資履歴の取得に失敗しました。")
 
 @router.get("/pdca/history")
-async def get_pdca_history(limit: int = 50, session: Session = Depends(get_session)):
+async def get_pdca_history(limit: int = 50, session: Session = Depends(get_session),user_id: int = Depends(get_current_user_id)):
     try:
-        stmt = select(StudyPDCALog).order_by(StudyPDCALog.date.desc()).limit(limit)
+        stmt = select(StudyPDCALog).where(StudyPDCALog.user_id == user_id).order_by(StudyPDCALog.date.desc()).limit(limit)
         items = session.exec(stmt).all()
         return {"success": True, "data": items}
     except Exception as e:
@@ -103,19 +104,19 @@ async def get_pdca_history(limit: int = 50, session: Session = Depends(get_sessi
         raise HTTPException(status_code=500, detail="PDCA履歴の取得に失敗しました。")
 
 @router.get("/self-investment/xp")
-async def get_xp_status(session: Session = Depends(get_session)):
+async def get_xp_status(session: Session = Depends(get_session),user_id: int = Depends(get_current_user_id)):
     try:
-        total_xp = session.exec(select(func.sum(SelfInvestment.impact_score))).one() or 0.0
-        total_minutes = session.exec(select(func.sum(SelfInvestment.duration_minutes))).one() or 0
+        total_xp = session.exec(select(func.sum(SelfInvestment.impact_score)).where(SelfInvestment.user_id == user_id)).one() or 0.0
+        total_minutes = session.exec(select(func.sum(SelfInvestment.duration_minutes)).where(SelfInvestment.user_id == user_id)).one() or 0
         return {"success": True, "total_xp": total_xp, "total_minutes": total_minutes}
     except Exception as e:
         print(f"Fetch XP Status Error: {e}")
         raise HTTPException(status_code=500, detail="XPステータスの取得に失敗しました。")
 
 @router.get("/pdca/total-pomodoros")
-async def get_total_pomodoros(start_date: Optional[str] = None, session: Session = Depends(get_session)):
+async def get_total_pomodoros(start_date: Optional[str] = None, session: Session = Depends(get_session),user_id: int = Depends(get_current_user_id)):
     try:
-        stmt = select(func.sum(StudyPDCALog.pomodoro_count))
+        stmt = select(func.sum(StudyPDCALog.pomodoro_count)).where(StudyPDCALog.user_id == user_id)
         if start_date:
             try:
                 parsed_date = date.fromisoformat(start_date)

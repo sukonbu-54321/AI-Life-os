@@ -5,8 +5,11 @@ from utils.auth_helper import decode_jwt_token
 
 def _is_dev_fallback_enabled() -> bool:
     """STRICT_AUTH=true が明示されていない限り、未ログイン/ゲスト利用時のフォールバックを許可"""
+    env = os.getenv("ENVIRONMENT", "development").lower()
+    if env == "production":
+        return False
     strict_auth = os.getenv("STRICT_AUTH", "false").lower() == "true"
-    allow_fallback = os.getenv("ALLOW_AUTH_FALLBACK", "true").lower() == "true"
+    allow_fallback = os.getenv("ALLOW_AUTH_FALLBACK", "false").lower() == "true"
     return not strict_auth and allow_fallback
 
 def _extract_verified_payload(request: Request) -> dict:
@@ -20,7 +23,7 @@ def _extract_verified_payload(request: Request) -> dict:
                 return payload
 
     if _is_dev_fallback_enabled():
-        return {"user_id": 1, "username": "すこんぶ"}
+        return {"user_id": 1, "username": "USER"}
 
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
@@ -41,4 +44,4 @@ def get_current_username(request: Request) -> str:
     JWTトークンから認証済みのユーザー名を返す。正規トークンがない場合は 401 Unauthorized を送出する。
     """
     payload = _extract_verified_payload(request)
-    return str(payload.get("username", "すこんぶ"))
+    return str(payload.get("username", "USER"))

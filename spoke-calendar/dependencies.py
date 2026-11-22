@@ -39,14 +39,17 @@ def _decode_jwt_token(token: str) -> Optional[dict]:
         return None
 
 def _is_dev_fallback_enabled() -> bool:
+    """本番環境では絶対にフォールバックを許可しない"""
+    if ENVIRONMENT == "production":
+        return False
     strict_auth = os.getenv("STRICT_AUTH", "false").lower() == "true"
-    allow_fallback = os.getenv("ALLOW_AUTH_FALLBACK", "true").lower() == "true"
+    allow_fallback = os.getenv("ALLOW_AUTH_FALLBACK", "false").lower() == "true"
     return not strict_auth and allow_fallback
 
 def get_current_user_id(request: Request) -> int:
     """
     Authorization: Bearer <Token> を検証してログインユーザーIDを返却する。
-    未認証時は 401 Unauthorized を返す（開発環境で ALLOW_AUTH_FALLBACK=true の場合のみ user_id=1 を許可）。
+    無効または未認証の場合は 401 Unauthorized を送出。
     """
     auth_header = request.headers.get("Authorization")
     if auth_header:

@@ -10,11 +10,12 @@ class SelfInvestmentCreate(SQLModel):
 class SelfInvestment(SelfInvestmentCreate, table=True):
     __tablename__ = "self_investments"
     id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(default=1, index=True)
     impact_score: float = 0.0
     recorded_at: datetime = Field(default_factory=datetime.now)
 
 class StudyPDCALogCreate(SQLModel):
-    user_id: str = Field(default="1")
+    user_id: int = Field(default=1, index=True)
     date: dt_date = Field(default_factory=dt_date.today)
     plan_task: str = Field(max_length=255)
     pomodoro_count: int = Field(default=0)

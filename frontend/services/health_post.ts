@@ -10,14 +10,27 @@ export type HealthInput = {
 
 const apiBaseUrl = process.env.NEXT_PUBLIC_HEALTH_API_URL || "http://127.0.0.1:8006";
 
+function getAuthHeaders(includeJsonContentType = false): HeadersInit {
+  const headers: Record<string, string> = {};
+  if (includeJsonContentType) {
+    headers["Content-Type"] = "application/json";
+  }
+  if (typeof window !== "undefined") {
+    const token = localStorage.getItem("my_life_os_token");
+    if (token){
+      headers["Authorization"] = `Bearer ${token}`;
+    }    
+  }
+  return headers;
+}
+
 export async function postHealthData(data: HealthInput) {
   try {
     const response = await fetch(`${apiBaseUrl}/api/v1/health`, {
       method: 'POST',
-      headers: {'Content-Type': 'application/json'},
+      headers: getAuthHeaders(true),
       body: JSON.stringify(data),
     });
-
     if (!response.ok) {
       throw new Error(`APIエラー  : ${response.status}`);
     }
@@ -30,7 +43,7 @@ export async function postHealthData(data: HealthInput) {
 }
 
 export type LifeStatusInput = {
-  user_id?: string;
+  user_id?: number;
   date: string;
   sleep_hours: number;
   water_intake: number;
@@ -41,9 +54,10 @@ export type LifeStatusInput = {
 
 export async function postLifeStatusData(data: LifeStatusInput) {
   try {
+
     const response = await fetch(`${apiBaseUrl}/api/v1/status`, {
       method: 'POST',
-      headers: {'Content-Type': 'application/json'},
+      headers: getAuthHeaders(true),
       body: JSON.stringify(data),
     });
 
@@ -60,7 +74,9 @@ export async function postLifeStatusData(data: LifeStatusInput) {
 
 export async function fetchStatusHistory(limit = 50) {
   try {
-    const response = await fetch(`${apiBaseUrl}/api/v1/status/history?limit=${limit}`);
+    const response = await fetch(`${apiBaseUrl}/api/v1/status/history?limit=${limit}`,{
+      headers: getAuthHeaders(),
+    });
     if (!response.ok) throw new Error(`APIエラー: ${response.status}`);
     return await response.json();
   } catch (error) {
@@ -68,4 +84,4 @@ export async function fetchStatusHistory(limit = 50) {
     throw error;
   }
 }
-
+
