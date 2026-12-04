@@ -268,7 +268,7 @@ export default function CalendarPage() {
     <div
       suppressHydrationWarning
       data-theme={theme}
-      className={`min-h-screen lg:h-screen lg:overflow-hidden flex flex-col text-[#f1f5f9] ${
+      className={`min-h-screen md:h-screen md:overflow-hidden flex flex-col text-[#f1f5f9] ${
         isLaferrari
           ? "bg-[#12141a] font-laferrari hud-grid-bg-red hud-scanlines"
           : "bg-[#141926] font-universal hud-grid-bg hud-scanlines"
@@ -276,7 +276,7 @@ export default function CalendarPage() {
     >
       <SpokeNav theme={theme} onThemeChange={setTheme} />
 
-      <div className="flex-1 min-h-0 flex flex-col p-3 sm:p-4 lg:p-5 overflow-y-auto lg:overflow-hidden relative z-10">
+      <div className="flex-1 min-h-0 flex flex-col p-3 sm:p-4 lg:p-5 overflow-visible md:overflow-y-auto lg:overflow-hidden relative z-10">
 
         {/* トップバー */}
         <div className="flex flex-col md:flex-row justify-between items-center bg-[var(--hud-panel)] backdrop-blur-md border border-[var(--hud-border)] border-t-[var(--hud-border-top)] hud-chamfer p-3 md:px-5 md:py-3.5 mb-4 gap-3 shadow-xl shrink-0">
@@ -305,8 +305,8 @@ export default function CalendarPage() {
         </div>
 
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-4 gap-4 lg:gap-5 overflow-visible lg:overflow-hidden">
-          {/* 左サイドバー: 目標設定 ＆ 毎日の習慣 */}
-          <div className="col-span-1 flex flex-col gap-4 min-h-0 overflow-visible lg:overflow-y-auto scrollbar-thin">
+          {/* 左サイドバー: 目標設定 ＆ 毎日の習慣（モバイルではカレンダーの下に表示） */}
+          <div className="col-span-1 order-2 lg:order-1 flex flex-col gap-4 min-h-0 overflow-visible lg:overflow-y-auto scrollbar-thin">
 
             {/* 設定した目標パネル */}
             <div className="bg-[var(--hud-panel)] backdrop-blur-md border border-[var(--hud-border)] border-t-[var(--hud-border-top)] hud-chamfer p-4 shadow-lg">
@@ -338,8 +338,8 @@ export default function CalendarPage() {
               </div>
             </div>
 
-            {/* 毎日の習慣（ルーティン） */}
-            <div className="bg-[var(--hud-panel)] backdrop-blur-md border border-[var(--hud-border)] border-t-[var(--hud-border-top)] hud-chamfer p-4 shadow-lg flex flex-col flex-1 min-h-[300px] overflow-hidden">
+            {/* 毎日の習慣（ルーティン：モバイルでは固定高さを解除し余計な空白をなくす） */}
+            <div className="bg-[var(--hud-panel)] backdrop-blur-md border border-[var(--hud-border)] border-t-[var(--hud-border-top)] hud-chamfer p-4 shadow-lg flex flex-col lg:flex-1 lg:min-h-[300px] lg:overflow-hidden">
               <h3 className="text-xs font-bold tracking-wider text-cyan-400 mb-3">🔁 毎日の習慣（日課）</h3>
 
               <form onSubmit={handleCreateRoutine} className="grid grid-cols-3 gap-2 mb-3 bg-[var(--hud-input)] p-2 hud-chamfer-sm border border-white/10">
@@ -364,7 +364,7 @@ export default function CalendarPage() {
                 </button>
               </form>
 
-              <div className="flex-1 overflow-y-auto space-y-2 pr-1 scrollbar-thin">
+              <div className="lg:flex-1 lg:overflow-y-auto space-y-2 pr-1 scrollbar-thin">
                 {routines.map(routine => {
                   const isCurrentActive = currentHour === routine.target_hour;
 
@@ -441,8 +441,8 @@ export default function CalendarPage() {
             </div>
           </div>
 
-          {/* 右メイングリッド */}
-          <div className="col-span-1 lg:col-span-3 bg-[var(--hud-panel)] backdrop-blur-md border border-[var(--hud-border)] border-t-[var(--hud-border-top)] hud-chamfer p-3 sm:p-4 lg:p-5 shadow-xl flex flex-col h-full min-h-0 overflow-hidden">
+          {/* 右メイングリッド（モバイルではサイドバーより先に表示） */}
+          <div className="col-span-1 lg:col-span-3 order-1 lg:order-2 bg-[var(--hud-panel)] backdrop-blur-md border border-[var(--hud-border)] border-t-[var(--hud-border-top)] hud-chamfer p-3 sm:p-4 lg:p-5 shadow-xl flex flex-col lg:h-full min-h-0 overflow-hidden">
 
             {/* カレンダーヘッダーナビ */}
             <div className="flex flex-col sm:flex-row justify-between items-center gap-2 mb-3 border-b border-white/10 pb-2 shrink-0">
