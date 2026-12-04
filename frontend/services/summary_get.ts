@@ -64,6 +64,7 @@ export interface SummaryResponse {
   success: boolean;
   data: SummaryData;
   error?: string | null;
+  unauthorized?: boolean;
 }
 
 export async function fetchSummary(period: string = "all", baseDefenseBalance = 0): Promise<SummaryResponse> {
@@ -79,6 +80,29 @@ export async function fetchSummary(period: string = "all", baseDefenseBalance = 
     const response = await fetch(`${apiBaseUrl}/api/v1/summary?period=${period}&base_defense_balance=${baseDefenseBalance}`, {
       headers
     });
+    if (response.status === 401) {
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('my_life_os_token');
+        localStorage.removeItem('my_life_os_username');
+        localStorage.removeItem('my_life_os_is_guest');
+      }
+      return {
+        success: false,
+        unauthorized: true,
+        data: {
+          latest_health: null,
+          latest_vision: null,
+          latest_insight: null,
+          kakeibo_summary: null,
+          theoretical_progress: 0,
+          delta: 0,
+          progress: 0,
+          remaining_days: null,
+          the_one_thing: "再ログインが必要です"
+        },
+        error: "認証トークンの有効期限が切れました。再度ログインしてください。"
+      };
+    }
     if (!response.ok) throw new Error(`Summary取得失敗`);
     return await response.json();
   } catch (error) {

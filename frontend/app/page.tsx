@@ -39,6 +39,11 @@ export default function Home() {
     }
     try {
       const result = await fetchSummary(period, savedBase);
+      if (result.unauthorized) {
+        setIsLoggedIn(false);
+        setSummary(null);
+        return;
+      }
       if (result.success) {
         setSummary(result.data);
       }
