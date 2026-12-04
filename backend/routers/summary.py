@@ -171,7 +171,7 @@ async def fetch_recent_finance(client: httpx.AsyncClient, days: int = 3) -> list
         print(f"Spoke Kakeibo Recent Finance Error: {e}")
     return []
 
-async def fetch_kakeibo_summary(client: httpx.AsyncClient, base_defense_balance: int = 54000) -> dict:
+async def fetch_kakeibo_summary(client: httpx.AsyncClient, base_defense_balance: int = 0) -> dict:
     try:
         url = f"{KAKEIBO_API_URL}/api/v1/kakeibo/summary?base_defense_balance={base_defense_balance}"
         res = await get_with_retry(client, url, timeout=TIMEOUT)
@@ -181,12 +181,12 @@ async def fetch_kakeibo_summary(client: httpx.AsyncClient, base_defense_balance:
     except Exception as e:
         print(f"Spoke Kakeibo Summary Fetch Error: {e}")
     return {
-        "monthly_budget": 100000,
+        "monthly_budget": 0,
         "total_spent": 0,
-        "remaining_budget": 100000,
-        "status": "未計測",
+        "remaining_budget": 0,
+        "status": "未設定",
         "free_defense_balance": base_defense_balance,
-        "survival_runway": 5.4
+        "survival_runway": 0.0
     }
 
 async def fetch_routines(client: httpx.AsyncClient) -> list:
@@ -203,7 +203,7 @@ async def fetch_routines(client: httpx.AsyncClient) -> list:
 async def get_dashboard_summary(
     request: Request,
     period: str = "all",
-    base_defense_balance: int = 54000,
+    base_defense_balance: int = 0,
     session: Session = Depends(get_session),
     user_id: int = Depends(get_current_user_id),
     username: str = Depends(get_current_username),
@@ -216,6 +216,7 @@ async def get_dashboard_summary(
         latest_vision = session.exec(select(Vision).where(Vision.user_id == user_id).order_by(Vision.recorded_at.desc())).first()
 
     now = datetime.now()
+    has_vision_window = False
 
     # 1. 期間パラメータに応じた日付の設定
     if period == "year":
@@ -223,6 +224,7 @@ async def get_dashboard_summary(
         end_dt = datetime(now.year, 12, 31, 23, 59, 59)
         pomodoro_multiplier = 0.05
         task_multiplier = 0.5
+        has_vision_window = latest_vision is not None
     elif period == "month":
         start_dt = datetime(now.year, now.month, 1, 0, 0, 0)
         if now.month == 12:
@@ -231,6 +233,7 @@ async def get_dashboard_summary(
             end_dt = datetime(now.year, now.month + 1, 1, 0, 0, 0) - timedelta(seconds=1)
         pomodoro_multiplier = 0.5
         task_multiplier = 5.0
+        has_vision_window = latest_vision is not None
     elif period == "week":
         today_date = now.date()
         start_of_week = today_date - timedelta(days=today_date.weekday())  # 月曜日
@@ -238,32 +241,37 @@ async def get_dashboard_summary(
         end_dt = start_dt + timedelta(days=7) - timedelta(seconds=1)       # 日曜日末尾
         pomodoro_multiplier = 2.0
         task_multiplier = 10.0
+        has_vision_window = latest_vision is not None
     else:  # "all" もしくはデフォルト
         if latest_vision and latest_vision.start_date and latest_vision.target_date:
             start_dt = latest_vision.start_date
             end_dt = latest_vision.target_date
+            has_vision_window = True
         else:
-            start_dt = datetime(2024, 4, 1, 0, 0, 0)
-            end_dt = datetime(2028, 4, 1, 0, 0, 0)
+            # 目標未設定時はダミー期日を使わず、当月ウィンドウをクエリ範囲とし理論進捗は 0.0%
+            start_dt = datetime(now.year, now.month, 1, 0, 0, 0)
+            end_dt = now + timedelta(days=30)
+            has_vision_window = False
         pomodoro_multiplier = 0.01
         task_multiplier = 0.1
 
-    # 時間経過（ベース進捗）の計算
-    total_sec = (end_dt - start_dt).total_seconds()
-    if total_sec > 0:
-        elapsed_sec = (now - start_dt).total_seconds()
-        theoretical_progress = max(0.0, min((elapsed_sec / total_sec) * 100, 100.0))
+    # 理論ペース進捗の計算（目標未設定時は 0.0% スタート）
+    if has_vision_window:
+        total_sec = (end_dt - start_dt).total_seconds()
+        if total_sec > 0:
+            elapsed_sec = (now - start_dt).total_seconds()
+            theoretical_progress = max(0.0, min((elapsed_sec / total_sec) * 100, 100.0))
+        else:
+            theoretical_progress = 100.0
     else:
-        theoretical_progress = 100.0
+        theoretical_progress = 0.0
 
-    # 目標期日（Vision）に対する正確な残日数カウントダウン計算
+    # 目標期日（Vision）に対する正確な残日数カウントダウン計算（未設定時は None）
     if latest_vision and latest_vision.target_date:
-        vision_target_dt = latest_vision.target_date
+        diff_sec = (latest_vision.target_date - now).total_seconds()
+        remaining_days = max(0, int(diff_sec // 86400) if diff_sec >= 0 else 0)
     else:
-        vision_target_dt = datetime(2028, 4, 1, 0, 0, 0)
-    
-    diff_sec = (vision_target_dt - now).total_seconds()
-    remaining_days = max(0, int(diff_sec // 86400) if diff_sec >= 0 else 0)
+        remaining_days = None
 
     auth_header = request.headers.get("Authorization")
     headers = {"Authorization": auth_header} if auth_header else {}
@@ -315,17 +323,34 @@ async def get_dashboard_summary(
         except Exception:
             local_total_spent = 0
             
-        monthly_budget = 100000
+        try:
+            current_month_str = now.strftime("%Y-%m")
+            budget_rec = session.exec(
+                select(KakeiboBudget).where(
+                    KakeiboBudget.month == current_month_str,
+                    KakeiboBudget.user_id == user_id
+                )
+            ).first()
+            monthly_budget = budget_rec.amount if budget_rec else 0
+        except Exception:
+            monthly_budget = 0
+
         remaining_budget = monthly_budget - local_total_spent
         days_in_month = calendar.monthrange(now.year, now.month)[1]
         elapsed_days = now.day
         elapsed_ratio = elapsed_days / days_in_month
         spent_ratio = local_total_spent / monthly_budget if monthly_budget > 0 else 0
-        
-        status_msg = "未計測" if local_total_spent == 0 else ("順調！" if spent_ratio <= elapsed_ratio else "要警戒！")
+
+        if monthly_budget == 0 and local_total_spent == 0:
+            status_msg = "未設定"
+        elif local_total_spent == 0:
+            status_msg = "未計測"
+        else:
+            status_msg = "順調！" if spent_ratio <= elapsed_ratio else "要警戒！"
+
         monthly_cost = local_total_spent if local_total_spent >= 10000 else 10000
-        survival_runway = round(base_defense_balance / monthly_cost, 1)
-        
+        survival_runway = round(base_defense_balance / monthly_cost, 1) if base_defense_balance > 0 else 0.0
+
         kakeibo_summary = {
             "monthly_budget": monthly_budget,
             "total_spent": local_total_spent,
@@ -335,9 +360,9 @@ async def get_dashboard_summary(
             "survival_runway": survival_runway
         }
     elif kakeibo_summary.get("total_spent", 0) == 0 and kakeibo_summary.get("status") == "取得失敗":
-        kakeibo_summary["status"] = "未計測"
+        kakeibo_summary["status"] = "未設定"
 
-    # 3. イベント取得・進捗計算
+    # 3. イベント取得・進捗計算（初期状態・実績0件では時間経過による自動加算を行わず 0.00% から開始）
     completed_tasks = sum(1 for e in calendar_events if e.get("is_completed", False))
     task_progress = completed_tasks * task_multiplier
     bonus_progress = total_pomodoros * pomodoro_multiplier
@@ -347,8 +372,15 @@ async def get_dashboard_summary(
     if routines and all(r.get("is_completed_today", False) for r in routines):
         routine_bonus = 5.0
 
-    actual_progress = theoretical_progress + bonus_progress + task_progress + routine_bonus
-    delta = actual_progress - theoretical_progress
+    earned_progress = bonus_progress + task_progress + routine_bonus
+    if earned_progress <= 0:
+        # 実績（タスク完了・ポモドーロ・習慣達成）が未入力の場合は進捗・差分ともに 0.0 から開始
+        actual_progress = 0.0
+        theoretical_progress = 0.0
+        delta = 0.0
+    else:
+        actual_progress = min(100.0, earned_progress)
+        delta = actual_progress - theoretical_progress
 
     latest_event_title = "未達成"
     if calendar_events:
@@ -378,7 +410,7 @@ async def get_dashboard_summary(
             any(kw in t.get("content", "") for kw in stress_keywords) for t in recent_thoughts
         )
         if has_stress_log:
-            debug_alert = "すこんぶさん、お金を『貯める力』にバグが発生中だよ。睡眠不足から脳内ノイズにジャックされてノイズ食や無駄遣いが増えている形跡があるから、今日はLaFerrariの速度を一度緩めて早く寝よう！"
+            debug_alert = f"{username}さん、お金を『貯める力』にバグが発生中だよ。睡眠不足から脳内ノイズにジャックされてノイズ食や無駄遣いが増えている形跡があるから、今日はペースを一度緩めて早く寝よう！"
 
     # 6. AIへのコンテキスト文字列の生成
     context = f"""
@@ -396,6 +428,7 @@ async def get_dashboard_summary(
     return {
         "success": True,
         "data": {
+            "username": username,
             "the_one_thing": ai_mission,
             "latest_health": latest_health,
             "latest_vision": latest_vision,

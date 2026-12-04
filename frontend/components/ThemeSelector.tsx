@@ -9,26 +9,30 @@ type ThemeSelectorProps = {
 export default function ThemeSelector({ currentTheme, onThemeChange }: ThemeSelectorProps) {
   const themes = [
     { id: 'universal', name: 'UNIVERSAL', icon: '🔵' },
-    { id: 'laferrari', name: 'LAFERRARI CYBERPUNK', icon: '🏎️' }
+    { id: 'laferrari', name: 'LAFERRARI', icon: '🏎️' }
   ];
 
   const getActiveStyle = (id: string) => {
-    if (id === 'universal') return 'bg-blue-600 text-white shadow-md shadow-blue-900/50';
-    return 'bg-red-600 text-white shadow-lg shadow-red-600/40 animate-pulse';
+    if (id === 'universal') {
+      return 'bg-cyan-600/90 text-[#f1f5f9] border border-cyan-400/50 shadow-[0_0_12px_rgba(34,211,238,0.35)]';
+    }
+    return 'bg-red-600/90 text-[#f1f5f9] border border-red-400/60 shadow-[0_0_14px_rgba(239,68,68,0.45)]';
   };
 
   return (
-    <div className="flex bg-black bg-opacity-40 border border-gray-800 rounded-full p-1 shadow-md z-20 select-none items-center">
-      <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest px-3 hidden md:inline">Theme:</span>
+    <div className="flex bg-[var(--hud-input)] border border-white/10 border-t-white/15 hud-chamfer-sm p-0.5 shadow-md z-20 select-none items-center">
+      <span className="text-[10px] font-mono font-bold text-[#9ca3af] uppercase tracking-widest px-2.5 hidden xl:inline">
+        Theme:
+      </span>
       <div className="flex gap-1">
         {themes.map((t) => (
           <button
             key={t.id}
             onClick={() => onThemeChange(t.id)}
-            className={`px-3.5 py-1.5 rounded-full text-[10px] sm:text-xs font-bold transition-all duration-300 flex items-center gap-1.5 ${
+            className={`px-3 py-1 hud-chamfer-sm text-[10px] sm:text-xs font-bold transition-all duration-200 flex items-center gap-1.5 cursor-pointer ${
               currentTheme === t.id
                 ? getActiveStyle(t.id)
-                : 'text-gray-400 hover:text-white hover:bg-white/5'
+                : 'text-[#9ca3af] hover:text-[#f1f5f9] hover:bg-white/5 border border-transparent'
             }`}
             title={t.name}
           >

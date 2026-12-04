@@ -54,45 +54,45 @@ export default function AICalendar() {
   };
 
   return (
-    <div className="p-4 sm:p-5 border-2 border-orange-500/30 bg-black/25 rounded-2xl shadow-xl w-full h-full min-h-[280px] flex flex-col justify-between">
+    <div className="p-4 sm:p-5 border border-[var(--hud-border)] border-t-[var(--hud-border-top)] bg-[var(--hud-panel)] backdrop-blur-md hud-chamfer shadow-xl w-full h-full min-h-[280px] flex flex-col justify-between text-[#f1f5f9]">
       <div className="flex-1 min-h-0 flex flex-col">
-        <h2 className="text-sm sm:text-base font-black text-orange-400 tracking-tighter flex items-center justify-between mb-2 shrink-0">
+        <h2 className="text-sm sm:text-base font-black text-amber-400 tracking-tighter flex items-center justify-between mb-2 shrink-0">
           <span>📅 カレンダー・直近の予定</span>
-          <button 
-            onClick={fetchCalendarData} 
-            className="text-[10px] bg-orange-950/40 border border-orange-800 text-orange-300 px-2 py-0.5 rounded hover:bg-orange-900 transition-all"
+          <button
+            onClick={fetchCalendarData}
+            className="text-[10px] bg-[var(--hud-input)] border border-amber-500/40 text-amber-300 px-2.5 py-0.5 hud-chamfer-sm hover:bg-amber-500/20 transition-all cursor-pointer"
           >
             更新
           </button>
         </h2>
 
         {loading ? (
-          <p className="text-xs text-gray-500 text-center py-20 animate-pulse font-mono">読み込み中...</p>
+          <p className="text-xs text-[#9ca3af] text-center py-20 animate-pulse font-mono">読み込み中...</p>
         ) : (
-          <div className="space-y-4 max-h-[300px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-gray-800">
+          <div className="space-y-4 max-h-[300px] overflow-y-auto pr-1 scrollbar-thin">
             {/* 予定リスト */}
             <div>
-              <h3 className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-2">今後の予定</h3>
+              <h3 className="text-[10px] font-bold text-[#9ca3af] uppercase tracking-wider mb-2">今後の予定</h3>
               {events.length === 0 ? (
-                <p className="text-xs text-gray-600 italic">直近の予定はありません。</p>
+                <p className="text-xs text-[#9ca3af] italic">直近の予定はありません。</p>
               ) : (
                 <div className="space-y-1.5">
                   {events.slice(0, 4).map(event => (
-                    <div 
+                    <div
                       key={event.id}
-                      className={`p-2 rounded-lg border text-xs flex justify-between items-center ${
-                        event.is_completed 
-                          ? 'bg-gray-950 border-gray-900 opacity-40 text-gray-500' 
+                      className={`p-2 hud-chamfer-sm border text-xs flex justify-between items-center ${
+                        event.is_completed
+                          ? 'bg-[var(--hud-input)] border-white/5 opacity-45 text-[#9ca3af]'
                           : event.type === 'event'
-                            ? 'bg-orange-950/30 border-orange-900/30 text-orange-300'
-                            : 'bg-blue-950/30 border-blue-900/30 text-blue-300'
+                            ? 'bg-[var(--hud-input)] border-amber-500/35 text-amber-300'
+                            : 'bg-[var(--hud-input)] border-cyan-500/35 text-cyan-300'
                       }`}
                     >
                       <span className="truncate flex-1">
                         <span className="font-bold mr-1">{getDayLabel(event.start_time)}</span>
                         {event.title}
                       </span>
-                      <span className="text-[9px] opacity-60 ml-2 font-mono">
+                      <span className="text-[9px] text-[#9ca3af] ml-2 font-mono">
                         {new Date(event.start_time).getHours()}:00
                       </span>
                     </div>
@@ -103,21 +103,21 @@ export default function AICalendar() {
 
             {/* 今日の習慣 */}
             <div>
-              <h3 className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-2">今日の習慣（日課）</h3>
+              <h3 className="text-[10px] font-bold text-[#9ca3af] uppercase tracking-wider mb-2">今日の習慣（日課）</h3>
               {routines.length === 0 ? (
-                <p className="text-slate-500 text-xs py-1">登録されている日課はありません</p>
+                <p className="text-[#9ca3af] text-xs py-1">登録されている日課はありません</p>
               ) : (
                 <div className="space-y-1.5">
                   {routines.map(routine => (
                     <div
                       key={routine.id}
-                      className={`p-2 rounded-lg border text-xs flex items-center justify-between gap-2 transition-all ${
+                      className={`p-2 hud-chamfer-sm border text-xs flex items-center justify-between gap-2 transition-all ${
                         routine.is_completed_today
-                          ? 'bg-gray-950/60 border-gray-900 text-gray-500 line-through'
-                          : 'bg-gray-900/60 border-gray-800 text-slate-200 hover:border-orange-500/40'
+                          ? 'bg-[var(--hud-input)] border-emerald-500/20 text-[#9ca3af] line-through'
+                          : 'bg-[var(--hud-input)] border-white/10 text-[#f1f5f9] hover:border-amber-400/50'
                       }`}
                     >
-                      <div 
+                      <div
                         onClick={() => handleToggleRoutine(routine.id)}
                         className="flex items-center gap-2 flex-1 min-w-0 cursor-pointer"
                       >
@@ -125,7 +125,7 @@ export default function AICalendar() {
                         <span className="truncate">{routine.title}</span>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        <span className={`text-[11px] font-bold ${routine.is_completed_today ? "text-emerald-400" : "text-orange-400"}`}>
+                        <span className={`text-[11px] font-bold ${routine.is_completed_today ? "text-emerald-400" : "text-amber-400"}`}>
                           {routine.is_completed_today ? "完了" : `${String(routine.target_hour).padStart(2, "0")}:00`}
                         </span>
                       </div>
@@ -138,9 +138,9 @@ export default function AICalendar() {
         )}
       </div>
 
-      <div className="text-[9px] text-gray-500 font-mono flex justify-between border-t border-gray-900 pt-2 flex-shrink-0">
-        <span>データ連携中</span>
-        <a href="/calendar" className="text-orange-400 hover:underline">カレンダー詳細画面 ➔</a>
+      <div className="text-[9px] text-[#9ca3af] font-mono flex justify-between border-t border-white/10 pt-2 flex-shrink-0">
+        <span className="text-emerald-400">● データ連携中</span>
+        <a href="/calendar" className="text-cyan-400 hover:underline">カレンダー詳細画面 ➔</a>
       </div>
     </div>
   );

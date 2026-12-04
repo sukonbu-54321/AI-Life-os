@@ -2,11 +2,13 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import Link from "next/link";
 import { calendarService, CalendarEvent, Routine } from "@/services/calendar_post";
 import { postVisionData } from "@/services/vision_post";
+import SpokeNav, { useLifeOsTheme } from "@/components/SpokeNav";
 
 export default function CalendarPage() {
+  const [theme, setTheme] = useLifeOsTheme();
+  const isLaferrari = theme === "laferrari";
   // --- 状態管理 ---
   const [selectedDate, setSelectedDate] = useState(new Date()); 
   const [viewMode, setViewMode] = useState<"day" | "week" | "month">("month");
@@ -26,7 +28,7 @@ export default function CalendarPage() {
   // カレンダーフォーム・目標用ステート
   const [isEditingGoals, setIsEditingGoals] = useState(false);
   const [goals, setGoals] = useState({
-    monthly: "資格取得・プログラミング学習の継続"
+    monthly: ""
   });
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItemId, setEditingItemId] = useState<number | null>(null);
@@ -52,7 +54,7 @@ export default function CalendarPage() {
       const sd = new Date(selectedDate.getFullYear(), selectedDate.getMonth() - 1, 1).toISOString();
       const ed = new Date(selectedDate.getFullYear(), selectedDate.getMonth() + 2, 0).toISOString();
 
-      let savedBase = 54000;
+      let savedBase = 0;
       if (typeof window !== 'undefined') {
         const localBase = localStorage.getItem('my_life_os_base_defense');
         if (localBase) {
@@ -116,7 +118,8 @@ export default function CalendarPage() {
   }, [events]);
 
   const currentTimePosition = useMemo(() => {
-    return (currentTime.getHours() * 50) + (currentTime.getMinutes() * (50 / 60));
+    const hourRowHeight = 45; // 日ビューの各時間枠 h-[45px] に合わせる
+    return (currentTime.getHours() * hourRowHeight) + (currentTime.getMinutes() * (hourRowHeight / 60));
   }, [currentTime]);
 
   const formattedSelectedDate = useMemo(() => {
@@ -262,49 +265,59 @@ export default function CalendarPage() {
   };
 
   return (
-    <div suppressHydrationWarning className="min-h-screen bg-[#0d0e12] text-gray-100 font-mono flex">
-      <div className="flex-1 flex flex-col p-3 sm:p-4 lg:p-6 overflow-y-auto lg:overflow-hidden lg:h-screen lg:max-h-screen">
-        
+    <div
+      suppressHydrationWarning
+      data-theme={theme}
+      className={`min-h-screen lg:h-screen lg:overflow-hidden flex flex-col text-[#f1f5f9] ${
+        isLaferrari
+          ? "bg-[#12141a] font-laferrari hud-grid-bg-red hud-scanlines"
+          : "bg-[#141926] font-universal hud-grid-bg hud-scanlines"
+      }`}
+    >
+      <SpokeNav theme={theme} onThemeChange={setTheme} />
+
+      <div className="flex-1 min-h-0 flex flex-col p-3 sm:p-4 lg:p-5 overflow-y-auto lg:overflow-hidden relative z-10">
+
         {/* トップバー */}
-        <div className="flex flex-col md:flex-row justify-between items-center bg-[#14161d] border border-gray-800 rounded-xl p-3 md:px-6 md:py-4 mb-4 gap-3 shadow-xl shrink-0">
-          <div className="flex flex-col sm:flex-row items-center gap-3 sm:gap-6 w-full md:w-auto text-center sm:text-left">
-            <h1 className="text-lg lg:text-xl font-black tracking-wider text-transparent bg-clip-text bg-gradient-to-r from-orange-400 to-amber-500 uppercase">
-              カレンダー
-            </h1>
-            <div className="text-xs text-gray-400 bg-gray-900 px-3 py-1.5 rounded-md border border-gray-800">
-              現在時刻: <span suppressHydrationWarning className="text-orange-400 font-bold">{currentTime.toLocaleTimeString()}</span>
+        <div className="flex flex-col md:flex-row justify-between items-center bg-[var(--hud-panel)] backdrop-blur-md border border-[var(--hud-border)] border-t-[var(--hud-border-top)] hud-chamfer p-3 md:px-5 md:py-3.5 mb-4 gap-3 shadow-xl shrink-0">
+          <div className="flex flex-col sm:flex-row items-center gap-3 sm:gap-5 w-full md:w-auto text-center sm:text-left">
+            <div className="flex items-center gap-2">
+              <span className={`px-2 py-0.5 text-[10px] font-mono font-bold hud-chamfer-sm border ${isLaferrari ? "bg-red-500/15 border-red-400/40 text-amber-300" : "bg-cyan-500/15 border-cyan-400/40 text-cyan-300"}`}>01</span>
+              <h1 className="text-lg lg:text-xl font-black tracking-wider text-[#f1f5f9] uppercase">
+                カレンダー
+              </h1>
+            </div>
+            <div className="text-xs text-[#cbd5e1] bg-[var(--hud-input)] px-3 py-1.5 hud-chamfer-sm border border-white/10 font-mono">
+              現在時刻: <span suppressHydrationWarning className="text-amber-400 font-bold">{currentTime.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}</span>
             </div>
           </div>
 
-          <div className="flex flex-wrap justify-center gap-2 md:gap-4 text-xs w-full md:w-auto">
-            <div className="bg-[#181a24] border border-gray-800 px-3 py-1.5 rounded-lg">
+          <div className="flex flex-wrap justify-center gap-2 md:gap-3 text-xs w-full md:w-auto font-mono">
+            <div className="bg-[var(--hud-input)] border border-white/10 px-3 py-1.5 hud-chamfer-sm text-[#cbd5e1]">
               進捗差分: <span className={`font-bold ${summary && summary.delta >= 0 ? "text-emerald-400" : "text-red-400"}`}>
-                {summary ? `${summary.delta >= 0 ? "+" : ""}${summary.delta}%` : "同期中..."}
+                {summary ? `${summary.delta > 0 ? "+" : ""}${summary.delta}%` : "同期中..."}
               </span>
             </div>
-            <div className="bg-[#181a24] border border-orange-500/20 px-3 py-1.5 rounded-lg">
-              完了タスク: <span className="text-orange-400 font-bold">{completedMissionsCount}</span>
+            <div className="bg-[var(--hud-input)] border border-cyan-500/30 px-3 py-1.5 hud-chamfer-sm text-[#cbd5e1]">
+              完了タスク: <span className="text-cyan-400 font-bold">{completedMissionsCount}</span>
             </div>
-            <Link href="/" className="px-3 py-1.5 bg-white/10 hover:bg-white/20 rounded-lg text-xs font-semibold transition-all">
-              ← トップ画面へ戻る
-            </Link>
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-4 gap-4 lg:gap-6 overflow-visible lg:overflow-hidden">
+        <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-4 gap-4 lg:gap-5 overflow-visible lg:overflow-hidden">
           {/* 左サイドバー: 目標設定 ＆ 毎日の習慣 */}
-          <div className="col-span-1 flex flex-col gap-4 lg:gap-6 min-h-0 overflow-visible lg:overflow-y-auto">
-            
+          <div className="col-span-1 flex flex-col gap-4 min-h-0 overflow-visible lg:overflow-y-auto scrollbar-thin">
+
             {/* 設定した目標パネル */}
-            <div className="bg-[#14161d] border border-gray-800 rounded-xl p-4 shadow-lg">
+            <div className="bg-[var(--hud-panel)] backdrop-blur-md border border-[var(--hud-border)] border-t-[var(--hud-border-top)] hud-chamfer p-4 shadow-lg">
               <div className="flex justify-between items-center mb-2">
-                <h3 className="text-xs font-bold tracking-wider text-orange-400">🎯 設定した目標</h3>
+                <h3 className="text-xs font-bold tracking-wider text-amber-400">🎯 設定した目標</h3>
                 {isEditingGoals ? (
-                  <button onClick={handleSaveGoal} className="text-[10px] text-orange-400 hover:underline font-bold">
+                  <button onClick={handleSaveGoal} className="text-[10px] text-emerald-400 hover:underline font-bold cursor-pointer">
                     保存
                   </button>
                 ) : (
-                  <button onClick={() => setIsEditingGoals(true)} className="text-[10px] text-gray-500 hover:text-white underline">
+                  <button onClick={() => setIsEditingGoals(true)} className="text-[10px] text-[#9ca3af] hover:text-[#f1f5f9] underline cursor-pointer">
                     編集
                   </button>
                 )}
@@ -315,80 +328,80 @@ export default function CalendarPage() {
                     type="text"
                     value={goals.monthly}
                     onChange={e => setGoals({ monthly: e.target.value })}
-                    className="w-full bg-gray-900 border border-gray-700 p-2 rounded text-white text-xs outline-none focus:border-orange-500"
+                    className="w-full bg-[var(--hud-input)] border border-white/15 p-2 hud-chamfer-sm text-[#f1f5f9] text-xs outline-none focus:border-amber-400"
                   />
                 ) : (
-                  <p className="text-gray-300 font-bold bg-gray-900/50 p-2.5 rounded border border-gray-800/60 leading-relaxed">
-                    {goals.monthly}
+                  <p className="text-[#f1f5f9] font-bold bg-[var(--hud-input)] p-2.5 hud-chamfer-sm border border-white/10 leading-relaxed">
+                    {goals.monthly || "未設定"}
                   </p>
                 )}
               </div>
             </div>
 
             {/* 毎日の習慣（ルーティン） */}
-            <div className="bg-[#14161d] border border-gray-800 rounded-xl p-4 shadow-lg flex flex-col flex-1 min-h-[300px] overflow-hidden">
-              <h3 className="text-xs font-bold tracking-wider text-orange-400 mb-3">🔁 毎日の習慣（日課）</h3>
-              
-              <form onSubmit={handleCreateRoutine} className="grid grid-cols-3 gap-2 mb-3 bg-gray-900 p-2 rounded-lg border border-gray-800">
+            <div className="bg-[var(--hud-panel)] backdrop-blur-md border border-[var(--hud-border)] border-t-[var(--hud-border-top)] hud-chamfer p-4 shadow-lg flex flex-col flex-1 min-h-[300px] overflow-hidden">
+              <h3 className="text-xs font-bold tracking-wider text-cyan-400 mb-3">🔁 毎日の習慣（日課）</h3>
+
+              <form onSubmit={handleCreateRoutine} className="grid grid-cols-3 gap-2 mb-3 bg-[var(--hud-input)] p-2 hud-chamfer-sm border border-white/10">
                 <input
                   type="text"
                   placeholder="習慣名..."
                   value={routineTitle}
                   onChange={e => setRoutineTitle(e.target.value)}
-                  className="col-span-2 bg-neutral-950 border border-gray-800 rounded px-2 py-1 text-xs text-white outline-none focus:border-orange-500/40"
+                  className="col-span-2 bg-black/35 border border-white/10 rounded px-2 py-1 text-xs text-[#f1f5f9] placeholder-[#9ca3af] outline-none focus:border-cyan-400"
                 />
                 <select
                   value={routineHour}
                   onChange={e => setRoutineHour(parseInt(e.target.value))}
-                  className="bg-neutral-950 border border-gray-800 rounded text-[10px] text-orange-400 px-1 outline-none"
+                  className="bg-black/35 border border-white/10 rounded text-[10px] text-amber-400 px-1 outline-none"
                 >
                   {Array.from({ length: 24 }).map((_, i) => (
-                    <option key={i} value={i}>{String(i).padStart(2, "0")}:00</option>
+                    <option key={i} value={i} className="bg-[#0f131d] text-[#f1f5f9]">{String(i).padStart(2, "0")}:00</option>
                   ))}
                 </select>
-                <button type="submit" className="col-span-3 w-full bg-orange-600/20 border border-orange-500/30 hover:bg-orange-500 hover:text-black text-[10px] font-bold py-1 rounded transition">
+                <button type="submit" className="col-span-3 w-full bg-cyan-600/25 border border-cyan-400/40 hover:bg-cyan-500 hover:text-[#0f131d] text-cyan-300 text-[10px] font-bold py-1.5 hud-chamfer-sm transition cursor-pointer">
                   + 習慣を追加
                 </button>
               </form>
 
-              <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+              <div className="flex-1 overflow-y-auto space-y-2 pr-1 scrollbar-thin">
                 {routines.map(routine => {
                   const isCurrentActive = currentHour === routine.target_hour;
 
                   return (
                     <div
                       key={routine.id}
-                      className={`flex items-center justify-between p-2 border rounded-lg transition-all duration-300 ${
+                      className={`flex items-center justify-between p-2 border hud-chamfer-sm transition-all duration-300 ${
                         routine.is_completed_today
-                          ? "bg-gray-950 border-gray-900 opacity-30"
+                          ? "bg-[var(--hud-input)] border-emerald-500/20 opacity-45"
                           : isCurrentActive
-                          ? "bg-orange-950/40 border-orange-500 shadow-[0_0_15px_rgba(249,115,22,0.3)] text-orange-300 font-bold"
-                          : "bg-gray-900/40 border-gray-800/80 hover:border-gray-700"
+                          ? "bg-amber-950/35 border-amber-400 shadow-[0_0_15px_rgba(245,158,11,0.28)] text-amber-300 font-bold"
+                          : "bg-[var(--hud-input)] border-white/10 hover:border-white/25"
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0 flex-1">
                         <button
                           onClick={() => handleToggleRoutine(routine.id)}
-                          className={`w-4 h-4 border flex items-center justify-center rounded text-[9px] transition-all ${
-                            routine.is_completed_today 
-                              ? "bg-orange-500 border-orange-500 text-black" 
+                          className={`w-4 h-4 border flex items-center justify-center rounded text-[9px] transition-all cursor-pointer ${
+                            routine.is_completed_today
+                              ? "bg-emerald-500 border-emerald-400 text-[#0d0f14]"
                               : isCurrentActive
-                              ? "border-orange-400 bg-orange-900/20 text-orange-400"
-                              : "border-gray-700 hover:border-orange-500/40"
+                              ? "border-amber-400 bg-amber-900/20 text-amber-300"
+                              : "border-white/25 hover:border-cyan-400"
                           }`}
                         >
                           {routine.is_completed_today && "✓"}
                         </button>
                         <div className="min-w-0 flex-1 flex flex-col">
-                          <span className="text-xs truncate">{routine.title}</span>
-                          <span className={`text-[9px] ${isCurrentActive ? "text-orange-400" : "text-gray-500"}`}>
+                          <span className="text-xs truncate text-[#f1f5f9]">{routine.title}</span>
+                          <span className={`text-[9px] font-mono ${isCurrentActive ? "text-amber-300" : "text-[#9ca3af]"}`}>
                             時間: {String(routine.target_hour).padStart(2, "0")}:00
                           </span>
                         </div>
                       </div>
 
                       <div className="flex items-center gap-2 flex-shrink-0">
-                        <div className={`flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold ${isCurrentActive ? "bg-orange-500 text-black" : "bg-orange-950/30 text-orange-400 border border-orange-500/10"}`}>
+                        <div className={`flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-bold ${isCurrentActive ? "bg-amber-400 text-[#0d0f14]" : "bg-amber-950/35 text-amber-300 border border-amber-500/20"}`}>
                           <span>🔥</span>
                           <span>{routine.streak_days}日</span>
                         </div>
@@ -397,7 +410,7 @@ export default function CalendarPage() {
                             e.stopPropagation();
                             handleDeleteRoutine(routine.id);
                           }}
-                          className="text-red-400 hover:text-red-300 text-xs p-1 hover:bg-red-500/10 rounded transition-all"
+                          className="text-red-400 hover:text-red-300 text-xs p-1 hover:bg-red-500/15 rounded transition-all cursor-pointer"
                           title="削除"
                         >
                           🗑️
@@ -410,17 +423,17 @@ export default function CalendarPage() {
             </div>
 
             {/* 操作ボタン・表示切替 */}
-            <div className="bg-[#14161d] border border-gray-800 rounded-xl p-3 flex flex-col gap-2">
-              <button onClick={() => openNewModal(formattedSelectedDate)} className="w-full bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-bold py-2 px-3 rounded-lg text-xs tracking-wider transition">
+            <div className="bg-[var(--hud-panel)] backdrop-blur-md border border-[var(--hud-border)] border-t-[var(--hud-border-top)] hud-chamfer p-3 flex flex-col gap-2">
+              <button onClick={() => openNewModal(formattedSelectedDate)} className={`w-full font-bold py-2 px-3 hud-chamfer-sm text-xs tracking-wider transition cursor-pointer text-[#f1f5f9] ${isLaferrari ? "bg-red-600 hover:bg-red-500 shadow-[0_0_12px_rgba(239,68,68,0.35)]" : "bg-cyan-600 hover:bg-cyan-500 shadow-[0_0_12px_rgba(34,211,238,0.35)]"}`}>
                 + 予定・タスクを追加
               </button>
-              <div className="grid grid-cols-3 gap-1.5 bg-gray-900 p-1 rounded-lg border border-gray-800">
+              <div className="grid grid-cols-3 gap-1.5 bg-[var(--hud-input)] p-1 hud-chamfer-sm border border-white/10">
                 {[
                   { mode: "day" as const, label: "日" },
                   { mode: "week" as const, label: "週" },
                   { mode: "month" as const, label: "月" }
                 ].map(item => (
-                  <button key={item.mode} onClick={() => setViewMode(item.mode)} className={`py-1 rounded-md text-xs font-bold transition ${viewMode === item.mode ? "bg-orange-500/20 text-orange-400 border border-orange-500/30" : "text-gray-400 hover:text-white"}`}>
+                  <button key={item.mode} onClick={() => setViewMode(item.mode)} className={`py-1 hud-chamfer-sm text-xs font-bold transition cursor-pointer ${viewMode === item.mode ? (isLaferrari ? "bg-red-600/30 text-amber-300 border border-red-400/50" : "bg-cyan-500/25 text-cyan-300 border border-cyan-400/50") : "text-[#9ca3af] hover:text-[#f1f5f9]"}`}>
                     {item.label}
                   </button>
                 ))}
@@ -429,10 +442,10 @@ export default function CalendarPage() {
           </div>
 
           {/* 右メイングリッド */}
-          <div className="col-span-1 lg:col-span-3 bg-[#14161d] border border-gray-800 rounded-xl p-3 sm:p-4 lg:p-6 shadow-xl flex flex-col h-full min-h-0 overflow-hidden">
-            
+          <div className="col-span-1 lg:col-span-3 bg-[var(--hud-panel)] backdrop-blur-md border border-[var(--hud-border)] border-t-[var(--hud-border-top)] hud-chamfer p-3 sm:p-4 lg:p-5 shadow-xl flex flex-col h-full min-h-0 overflow-hidden">
+
             {/* カレンダーヘッダーナビ */}
-            <div className="flex flex-col sm:flex-row justify-between items-center gap-2 mb-3 border-b border-gray-800 pb-2 shrink-0">
+            <div className="flex flex-col sm:flex-row justify-between items-center gap-2 mb-3 border-b border-white/10 pb-2 shrink-0">
               <div className="flex items-center gap-3">
                 <button onClick={() => {
                   const d = new Date(selectedDate);
@@ -440,8 +453,8 @@ export default function CalendarPage() {
                   if (viewMode === "week") d.setDate(d.getDate() - 7);
                   if (viewMode === "month") d.setMonth(d.getMonth() - 1);
                   setSelectedDate(d);
-                }} className="px-2.5 py-1 bg-gray-900 border border-gray-800 rounded-lg hover:bg-gray-800 text-xs transition">◀</button>
-                <h2 className="text-sm sm:text-base font-bold text-white select-none">
+                }} className="px-2.5 py-1 bg-[var(--hud-input)] border border-white/15 hud-chamfer-sm hover:border-cyan-400/50 text-xs transition cursor-pointer">◀</button>
+                <h2 className="text-sm sm:text-base font-bold text-[#f1f5f9] select-none">
                   {selectedDate.getFullYear()}年 {selectedDate.getMonth() + 1}月
                   {viewMode === "day" && ` ${selectedDate.getDate()}日`}
                 </h2>
@@ -451,23 +464,23 @@ export default function CalendarPage() {
                   if (viewMode === "week") d.setDate(d.getDate() + 7);
                   if (viewMode === "month") d.setMonth(d.getMonth() + 1);
                   setSelectedDate(d);
-                }} className="px-2.5 py-1 bg-gray-900 border border-gray-800 rounded-lg hover:bg-gray-800 text-xs transition">▶</button>
+                }} className="px-2.5 py-1 bg-[var(--hud-input)] border border-white/15 hud-chamfer-sm hover:border-cyan-400/50 text-xs transition cursor-pointer">▶</button>
               </div>
-              <button onClick={() => setSelectedDate(new Date())} className="text-xs bg-gray-900 border border-gray-800 px-3 py-1 rounded-lg hover:bg-gray-800 text-gray-400 font-semibold transition">今日</button>
+              <button onClick={() => setSelectedDate(new Date())} className="text-xs bg-[var(--hud-input)] border border-white/15 px-3 py-1 hud-chamfer-sm hover:border-cyan-400/50 text-[#cbd5e1] font-semibold transition cursor-pointer">今日</button>
             </div>
 
             {/* カレンダー表示エリア */}
-            <div className={`flex-1 min-h-0 flex flex-col ${viewMode === "day" ? "overflow-y-auto" : "overflow-hidden"}`}>
+            <div className={`flex-1 min-h-0 flex flex-col ${viewMode === "day" ? "overflow-y-auto scrollbar-thin" : "overflow-hidden"}`}>
               {loading ? (
-                <div className="flex-1 flex items-center justify-center text-xs text-orange-500/50 animate-pulse">データを読み込み中...</div>
+                <div className="flex-1 flex items-center justify-center text-xs text-cyan-400/70 animate-pulse font-mono">データを読み込み中...</div>
               ) : viewMode === "day" ? (
-                
+
                 // --- 日ビュー ---
                 <div className="w-full">
-                  <div className="relative min-h-[1000px]">
+                  <div className="relative min-h-[1080px]">
                     {getDateKey(selectedDate) === getDateKey(new Date()) && (
-                      <div className="absolute left-12 right-0 border-t-2 border-orange-500 z-10 flex items-center pointer-events-none transition-all duration-500" style={{ top: `${currentTimePosition}px` }}>
-                        <span className="bg-orange-500 text-black font-bold text-[8px] px-1 py-0.5 rounded-r transform -translate-y-1/2">現在時刻</span>
+                      <div className="absolute left-12 right-0 border-t-2 border-amber-400 z-10 flex items-center pointer-events-none transition-all duration-500" style={{ top: `${currentTimePosition}px` }}>
+                        <span className="bg-amber-400 text-[#0d0f14] font-bold text-[8px] px-1.5 py-0.5 rounded-r transform -translate-y-1/2">現在時刻</span>
                       </div>
                     )}
 
@@ -475,18 +488,18 @@ export default function CalendarPage() {
                       const dayItems = getFilteredItems(formattedSelectedDate).filter(item => new Date(item.start_time).getHours() === hour);
                       const hourRoutines = routines.filter(r => r.target_hour === hour);
                       return (
-                        <div key={hour} className="flex border-b border-gray-800/30 h-[45px] group hover:bg-gray-900/10" onClick={() => openNewModal(formattedSelectedDate, hour)}>
-                          <div className="w-12 text-[10px] text-gray-600 font-mono pt-1 select-none">{String(hour).padStart(2, "0")}:00</div>
+                        <div key={hour} className="flex border-b border-white/5 h-[45px] group hover:bg-white/[0.03]" onClick={() => openNewModal(formattedSelectedDate, hour)}>
+                          <div className="w-12 text-[10px] text-[#9ca3af] font-mono pt-1 select-none">{String(hour).padStart(2, "0")}:00</div>
                           <div className="flex-1 p-0.5 flex gap-1.5 overflow-x-auto">
                             {hourRoutines.map(r => (
-                              <div key={`routine-${r.id}`} onClick={(e) => { e.stopPropagation(); }} className={`px-2 py-0.5 rounded-lg border text-xs flex justify-between items-center transition min-w-[130px] h-full ${r.is_completed_today ? "bg-gray-950 border-gray-900 opacity-40" : "bg-purple-950/40 border-purple-500/30 text-purple-300"}`}>
-                                <span className={r.is_completed_today ? "line-through text-gray-600 truncate" : "truncate"}>🔁 {r.title}</span>
+                              <div key={`routine-${r.id}`} onClick={(e) => { e.stopPropagation(); }} className={`px-2 py-0.5 hud-chamfer-sm border text-xs flex justify-between items-center transition min-w-[130px] h-full ${r.is_completed_today ? "bg-[var(--hud-input)] border-white/5 opacity-45" : "bg-emerald-950/35 border-emerald-500/35 text-emerald-300"}`}>
+                                <span className={r.is_completed_today ? "line-through text-[#9ca3af] truncate" : "truncate"}>🔁 {r.title}</span>
                                 <button onClick={(e) => { e.stopPropagation(); handleToggleRoutine(r.id); }} className="w-3.5 h-3.5 border border-current flex items-center justify-center rounded text-[8px] hover:bg-white/10 flex-shrink-0">{r.is_completed_today ? "✓" : ""}</button>
                               </div>
                             ))}
                             {dayItems.map(item => (
-                              <div key={item.id} onClick={(e) => { e.stopPropagation(); openEditModal(item); }} className={`px-2 py-0.5 rounded-lg border text-xs flex justify-between items-center cursor-pointer transition min-w-[130px] h-full ${item.is_completed ? "bg-gray-950 border-gray-900 opacity-40" : item.type === "event" ? "bg-orange-950/40 border-orange-500/30 text-orange-300" : "bg-blue-950/40 border-blue-500/30 text-blue-300"}`}>
-                                <span className={item.is_completed ? "line-through text-gray-600" : "truncate"}>{item.title}</span>
+                              <div key={item.id} onClick={(e) => { e.stopPropagation(); openEditModal(item); }} className={`px-2 py-0.5 hud-chamfer-sm border text-xs flex justify-between items-center cursor-pointer transition min-w-[130px] h-full ${item.is_completed ? "bg-[var(--hud-input)] border-white/5 opacity-45" : item.type === "event" ? "bg-amber-950/35 border-amber-500/35 text-amber-300" : "bg-cyan-950/35 border-cyan-500/35 text-cyan-300"}`}>
+                                <span className={item.is_completed ? "line-through text-[#9ca3af]" : "truncate"}>{item.title}</span>
                                 <button onClick={(e) => toggleComplete(item.id, e)} className="w-3.5 h-3.5 border border-current flex items-center justify-center rounded text-[8px] hover:bg-white/10 flex-shrink-0">{item.is_completed ? "✓" : ""}</button>
                               </div>
                             ))}
@@ -497,7 +510,7 @@ export default function CalendarPage() {
                   </div>
                 </div>
               ) : viewMode === "week" ? (
-                
+
                 // --- 週ビュー（枠内フル活用） ---
                 <div className="w-full flex-1 min-h-0 flex flex-col">
                   <div className="grid grid-cols-7 gap-1.5 sm:gap-2 flex-1 h-full min-h-[460px] lg:min-h-0">
@@ -509,23 +522,23 @@ export default function CalendarPage() {
                         <div
                           key={i}
                           onClick={() => openNewModal(dateStr)}
-                          className={`bg-[#181a24] border rounded-lg p-1.5 sm:p-2.5 flex flex-col h-full min-h-[360px] lg:min-h-0 cursor-pointer transition hover:border-gray-700 ${isToday ? "border-orange-500 bg-orange-950/5" : "border-gray-800"}`}
+                          className={`bg-[var(--hud-input)] border rounded-lg p-1.5 sm:p-2.5 flex flex-col h-full min-h-[360px] lg:min-h-0 cursor-pointer transition hover:border-white/25 ${isToday ? (isLaferrari ? "border-red-400/70 bg-red-950/15" : "border-cyan-400/70 bg-cyan-950/15") : "border-white/10"}`}
                         >
-                          <div className="text-center border-b border-gray-800 pb-1.5 mb-2 flex flex-col items-center shrink-0">
-                            <span className={`text-[10px] sm:text-xs font-bold ${i === 0 || isHoliday ? "text-red-400" : i === 6 ? "text-blue-400" : "text-gray-500"}`}>
+                          <div className="text-center border-b border-white/10 pb-1.5 mb-2 flex flex-col items-center shrink-0">
+                            <span className={`text-[10px] sm:text-xs font-bold ${i === 0 || isHoliday ? "text-red-400" : i === 6 ? "text-cyan-400" : "text-[#9ca3af]"}`}>
                               {["日", "月", "火", "水", "木", "金", "土"][i]}
                             </span>
-                            <span className={`text-sm sm:text-base font-black ${isToday ? "text-orange-400" : "text-white"}`}>{day.getDate()}</span>
-                            {isHoliday && <span className="text-[7px] sm:text-[9px] text-red-500 font-bold truncate w-full">{holidays[dateStr]}</span>}
+                            <span className={`text-sm sm:text-base font-black ${isToday ? "text-amber-400" : "text-[#f1f5f9]"}`}>{day.getDate()}</span>
+                            {isHoliday && <span className="text-[7px] sm:text-[9px] text-red-400 font-bold truncate w-full">{holidays[dateStr]}</span>}
                           </div>
-                          <div className="flex-1 min-h-0 space-y-1.5 overflow-y-auto pr-0.5">
+                          <div className="flex-1 min-h-0 space-y-1.5 overflow-y-auto pr-0.5 scrollbar-thin">
                             {dayItems.map(item => (
-                              <div key={item.id} onClick={(e) => { e.stopPropagation(); openEditModal(item); }} className={`p-1.5 sm:p-2 rounded-md border text-[10px] sm:text-xs flex flex-col gap-0.5 cursor-pointer transition ${item.is_completed ? "bg-gray-950 border-gray-900 opacity-30" : item.type === "event" ? "bg-orange-950/40 border-orange-500/20 text-orange-300" : "bg-blue-950/40 border-blue-500/20 text-blue-300"}`}>
+                              <div key={item.id} onClick={(e) => { e.stopPropagation(); openEditModal(item); }} className={`p-1.5 sm:p-2 rounded border text-[10px] sm:text-xs flex flex-col gap-0.5 cursor-pointer transition ${item.is_completed ? "bg-black/30 border-white/5 opacity-40" : item.type === "event" ? "bg-amber-950/35 border-amber-500/30 text-amber-300" : "bg-cyan-950/35 border-cyan-500/30 text-cyan-300"}`}>
                                 <div className="flex justify-between items-start gap-1">
-                                  <span className={`truncate flex-1 ${item.is_completed ? "line-through text-gray-600" : "font-bold text-gray-200"}`}>{item.title}</span>
+                                  <span className={`truncate flex-1 ${item.is_completed ? "line-through text-[#9ca3af]" : "font-bold text-[#f1f5f9]"}`}>{item.title}</span>
                                   <button onClick={(e) => toggleComplete(item.id, e)} className="w-3.5 h-3.5 border border-current flex items-center justify-center rounded text-[8px] flex-shrink-0">{item.is_completed ? "✓" : ""}</button>
                                 </div>
-                                <span className="text-[9px] text-gray-500">{new Date(item.start_time).getHours()}:00</span>
+                                <span className="text-[9px] text-[#9ca3af] font-mono">{new Date(item.start_time).getHours()}:00</span>
                               </div>
                             ))}
                           </div>
@@ -535,14 +548,14 @@ export default function CalendarPage() {
                   </div>
                 </div>
               ) : (
-                
+
                 // --- 月ビュー（枠内フル活用・日〜土 7列） ---
                 <div className="w-full flex-1 min-h-0 flex flex-col">
                   <div className="flex-1 h-full min-h-[480px] lg:min-h-0 flex flex-col gap-1 sm:gap-1.5 w-full">
                     {/* 曜日ヘッダー: 日, 月, 火, 水, 木, 金, 土 */}
-                    <div className="grid grid-cols-7 text-center text-[10px] sm:text-xs font-bold text-gray-400 border-b border-gray-800 pb-1.5 shrink-0">
+                    <div className="grid grid-cols-7 text-center text-[10px] sm:text-xs font-bold text-[#9ca3af] border-b border-white/10 pb-1.5 shrink-0">
                       {["日", "月", "火", "水", "木", "金", "土"].map((d, i) => (
-                        <div key={i} className={i === 0 ? "text-red-400" : i === 6 ? "text-blue-400" : ""}>{d}</div>
+                        <div key={i} className={i === 0 ? "text-red-400" : i === 6 ? "text-cyan-400" : ""}>{d}</div>
                       ))}
                     </div>
                     {/* 各週のレンダー（縦幅いっぱいに均等配分） */}
@@ -550,20 +563,20 @@ export default function CalendarPage() {
                       {monthWeeks.map((week, wi) => (
                         <div key={wi} className="grid grid-cols-7 gap-1 sm:gap-1.5 flex-1 min-h-[70px] lg:min-h-0">
                           {week.map((day, di) => {
-                            const dateStr = getDateKey(day); 
+                            const dateStr = getDateKey(day);
                             const isCurrentMonth = day.getMonth() === selectedDate.getMonth();
-                            const isToday = dateStr === getDateKey(new Date()); 
-                            const isHoliday = !!holidays[dateStr]; 
+                            const isToday = dateStr === getDateKey(new Date());
+                            const isHoliday = !!holidays[dateStr];
                             const dayItems = getFilteredItems(dateStr);
 
                             return (
-                              <div 
-                                key={di} 
-                                onClick={() => openNewModal(dateStr)} 
-                                className={`bg-[#181a24] border rounded-md sm:rounded-lg p-1 sm:p-2 flex flex-col justify-between h-full min-h-0 overflow-hidden cursor-pointer transition hover:border-gray-700 ${isToday ? "border-orange-500 bg-orange-950/10" : "border-gray-900/80"} ${!isCurrentMonth ? "opacity-25" : ""}`}
+                              <div
+                                key={di}
+                                onClick={() => openNewModal(dateStr)}
+                                className={`bg-[var(--hud-input)] border rounded-md sm:rounded-lg p-1 sm:p-2 flex flex-col justify-between h-full min-h-0 overflow-hidden cursor-pointer transition hover:border-white/25 ${isToday ? (isLaferrari ? "border-red-400/75 bg-red-950/15" : "border-cyan-400/75 bg-cyan-950/15") : "border-white/10"} ${!isCurrentMonth ? "opacity-30" : ""}`}
                               >
                                 <div className="flex justify-between items-center px-0.5 shrink-0">
-                                  <span className={`text-[10px] sm:text-xs font-bold ${isToday ? "text-orange-400" : !isCurrentMonth ? "text-gray-700" : di === 0 || isHoliday ? "text-red-400" : di === 6 ? "text-blue-400" : "text-gray-300"}`}>
+                                  <span className={`text-[10px] sm:text-xs font-bold ${isToday ? "text-amber-400" : !isCurrentMonth ? "text-[#9ca3af]" : di === 0 || isHoliday ? "text-red-400" : di === 6 ? "text-cyan-400" : "text-[#cbd5e1]"}`}>
                                     {day.getDate()}
                                   </span>
                                   {isHoliday && isCurrentMonth && (
@@ -572,18 +585,18 @@ export default function CalendarPage() {
                                     </span>
                                   )}
                                 </div>
-                                <div className="flex-1 min-h-0 overflow-y-auto space-y-1 mt-1">
+                                <div className="flex-1 min-h-0 overflow-y-auto space-y-1 mt-1 scrollbar-thin">
                                   {dayItems.slice(0, 3).map(item => (
-                                    <div 
-                                      key={item.id} 
-                                      onClick={(e) => { e.stopPropagation(); openEditModal(item); }} 
-                                      className={`text-[8px] sm:text-[10px] px-1 sm:px-1.5 py-0.5 rounded border truncate ${item.is_completed ? "bg-gray-950 border-gray-900 text-gray-600 line-through" : item.type === "event" ? "bg-orange-950/40 border-orange-500/20 text-orange-300" : "bg-blue-950/40 border-blue-500/20 text-blue-300"}`}
+                                    <div
+                                      key={item.id}
+                                      onClick={(e) => { e.stopPropagation(); openEditModal(item); }}
+                                      className={`text-[8px] sm:text-[10px] px-1 sm:px-1.5 py-0.5 rounded border truncate ${item.is_completed ? "bg-black/30 border-white/5 text-[#9ca3af] line-through" : item.type === "event" ? "bg-amber-950/35 border-amber-500/30 text-amber-300" : "bg-cyan-950/35 border-cyan-500/30 text-cyan-300"}`}
                                     >
                                       {item.title}
                                     </div>
                                   ))}
                                   {dayItems.length > 3 && (
-                                    <div className="text-[8px] sm:text-[9px] text-gray-500 text-center font-sans">
+                                    <div className="text-[8px] sm:text-[9px] text-[#9ca3af] text-center font-sans">
                                       +{dayItems.length - 3}
                                     </div>
                                   )}
@@ -604,61 +617,61 @@ export default function CalendarPage() {
         {/* 予定追加・編集モーダル */}
         {isModalOpen && (
           <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-            <div className="bg-[#14161d] border-2 border-orange-500/40 rounded-2xl w-full max-w-md p-5 sm:p-6 shadow-2xl">
-              <h3 className="text-sm font-bold text-orange-400 mb-4">
+            <div className="bg-[var(--hud-panel-solid)] border border-[var(--hud-border)] border-t-[var(--hud-border-top)] hud-chamfer w-full max-w-md p-5 sm:p-6 shadow-2xl">
+              <h3 className="text-sm font-bold text-amber-400 mb-4">
                 {editingItemId ? "予定の編集" : "新しい予定の追加"}
               </h3>
               <div className="space-y-3.5 text-xs">
                 <div>
-                  <label className="block text-gray-400 mb-1">分類</label>
-                  <div className="grid grid-cols-2 gap-2 bg-gray-900 p-1 rounded-lg border border-gray-800">
-                    <button onClick={() => setFormData({...formData, type: "event"})} className={`py-1.5 rounded-md font-bold transition ${formData.type === "event" ? "bg-orange-500 text-white" : "text-gray-400"}`}>イベント</button>
-                    <button onClick={() => setFormData({...formData, type: "task"})} className={`py-1.5 rounded-md font-bold transition ${formData.type === "task" ? "bg-blue-500 text-white" : "text-gray-400"}`}>タスク</button>
+                  <label className="block text-[#9ca3af] mb-1">分類</label>
+                  <div className="grid grid-cols-2 gap-2 bg-[var(--hud-input)] p-1 hud-chamfer-sm border border-white/10">
+                    <button onClick={() => setFormData({...formData, type: "event"})} className={`py-1.5 hud-chamfer-sm font-bold transition cursor-pointer ${formData.type === "event" ? "bg-amber-500 text-[#0d0f14]" : "text-[#9ca3af]"}`}>イベント</button>
+                    <button onClick={() => setFormData({...formData, type: "task"})} className={`py-1.5 hud-chamfer-sm font-bold transition cursor-pointer ${formData.type === "task" ? "bg-cyan-500 text-[#0f131d]" : "text-[#9ca3af]"}`}>タスク</button>
                   </div>
                 </div>
                 <div>
-                  <label className="block text-gray-400 mb-1">タイトル</label>
-                  <input type="text" value={formData.title} onChange={e => setFormData({...formData, title: e.target.value})} placeholder="予定のタイトルを入力..." className="w-full bg-gray-900 border border-gray-800 rounded-lg p-2 text-white outline-none focus:border-orange-500/50" />
+                  <label className="block text-[#9ca3af] mb-1">タイトル</label>
+                  <input type="text" value={formData.title} onChange={e => setFormData({...formData, title: e.target.value})} placeholder="予定のタイトルを入力..." className="w-full bg-[var(--hud-input)] border border-white/15 hud-chamfer-sm p-2 text-[#f1f5f9] placeholder-[#9ca3af] outline-none focus:border-cyan-400" />
                 </div>
                 <div className="grid grid-cols-3 gap-2">
                   <div>
-                    <label className="block text-gray-400 mb-1">日付</label>
-                    <input type="date" value={formData.date} onChange={e => setFormData({...formData, date: e.target.value})} className="w-full bg-gray-900 border border-gray-800 rounded-lg p-1.5 text-white outline-none text-[10px]" />
+                    <label className="block text-[#9ca3af] mb-1">日付</label>
+                    <input type="date" value={formData.date} onChange={e => setFormData({...formData, date: e.target.value})} className="w-full bg-[var(--hud-input)] border border-white/15 hud-chamfer-sm p-1.5 text-[#f1f5f9] outline-none text-[10px]" />
                   </div>
                   <div>
-                    <label className="block text-gray-400 mb-1">開始時刻</label>
-                    <select value={formData.hour} onChange={e => setFormData({...formData, hour: parseInt(e.target.value)})} className="w-full bg-gray-900 border border-gray-800 rounded-lg p-1.5 text-white outline-none">
-                      {Array.from({ length: 24 }).map((_, i) => <option key={i} value={i}>{i}:00</option>)}
+                    <label className="block text-[#9ca3af] mb-1">開始時刻</label>
+                    <select value={formData.hour} onChange={e => setFormData({...formData, hour: parseInt(e.target.value)})} className="w-full bg-[var(--hud-input)] border border-white/15 hud-chamfer-sm p-1.5 text-[#f1f5f9] outline-none">
+                      {Array.from({ length: 24 }).map((_, i) => <option key={i} value={i} className="bg-[#0f131d]">{i}:00</option>)}
                     </select>
                   </div>
                   <div>
-                    <label className="block text-gray-400 mb-1">終了時刻</label>
-                    <select value={formData.endHour} onChange={e => setFormData({...formData, endHour: parseInt(e.target.value)})} className="w-full bg-gray-900 border border-gray-800 rounded-lg p-1.5 text-white outline-none">
-                      {Array.from({ length: 24 }).map((_, i) => <option key={i} value={i}>{i}:00</option>)}
+                    <label className="block text-[#9ca3af] mb-1">終了時刻</label>
+                    <select value={formData.endHour} onChange={e => setFormData({...formData, endHour: parseInt(e.target.value)})} className="w-full bg-[var(--hud-input)] border border-white/15 hud-chamfer-sm p-1.5 text-[#f1f5f9] outline-none">
+                      {Array.from({ length: 24 }).map((_, i) => <option key={i} value={i} className="bg-[#0f131d]">{i}:00</option>)}
                     </select>
                   </div>
                 </div>
                 <div>
-                  <label className="block text-gray-400 mb-1">繰り返し</label>
-                  <select value={formData.repeat} onChange={e => setFormData({...formData, repeat: e.target.value})} className="w-full bg-gray-900 border border-gray-800 rounded-lg p-2 text-white outline-none">
-                    <option value="none">繰り返さない</option>
-                    <option value="daily">毎日</option>
-                    <option value="weekly">毎週</option>
+                  <label className="block text-[#9ca3af] mb-1">繰り返し</label>
+                  <select value={formData.repeat} onChange={e => setFormData({...formData, repeat: e.target.value})} className="w-full bg-[var(--hud-input)] border border-white/15 hud-chamfer-sm p-2 text-[#f1f5f9] outline-none">
+                    <option value="none" className="bg-[#0f131d]">繰り返さない</option>
+                    <option value="daily" className="bg-[#0f131d]">毎日</option>
+                    <option value="weekly" className="bg-[#0f131d]">毎週</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block text-gray-400 mb-1">詳細メモ</label>
-                  <textarea value={formData.description} onChange={e => setFormData({...formData, description: e.target.value})} placeholder="詳細やメモ..." className="w-full bg-gray-900 border border-gray-800 rounded-lg p-2 text-white outline-none h-16 resize-none" />
+                  <label className="block text-[#9ca3af] mb-1">詳細メモ</label>
+                  <textarea value={formData.description} onChange={e => setFormData({...formData, description: e.target.value})} placeholder="詳細やメモ..." className="w-full bg-[var(--hud-input)] border border-white/15 hud-chamfer-sm p-2 text-[#f1f5f9] placeholder-[#9ca3af] outline-none h-16 resize-none" />
                 </div>
               </div>
-              
+
               <div className="flex gap-2 mt-5 text-xs font-bold">
                 {editingItemId && (
-                  <button onClick={deleteItem} className="bg-red-950/60 border border-red-500 text-red-400 hover:bg-red-500 hover:text-black py-2 px-3 rounded-lg transition">削除</button>
+                  <button onClick={deleteItem} className="bg-red-950/60 border border-red-500/60 text-red-300 hover:bg-red-500 hover:text-[#0d0f14] py-2 px-3 hud-chamfer-sm transition cursor-pointer">削除</button>
                 )}
                 <div className="flex-1"></div>
-                <button onClick={() => setIsModalOpen(false)} className="bg-gray-900 border border-gray-800 hover:bg-gray-800 text-gray-400 py-2 px-3 rounded-lg transition">キャンセル</button>
-                <button onClick={saveItem} className={`py-2 px-5 rounded-lg transition text-white ${formData.type === "event" ? "bg-orange-600 hover:bg-orange-500" : "bg-blue-600 hover:bg-blue-500"}`}>保存</button>
+                <button onClick={() => setIsModalOpen(false)} className="bg-[var(--hud-input)] border border-white/15 hover:bg-white/5 text-[#cbd5e1] py-2 px-3 hud-chamfer-sm transition cursor-pointer">キャンセル</button>
+                <button onClick={saveItem} className={`py-2 px-5 hud-chamfer-sm transition text-[#f1f5f9] cursor-pointer ${formData.type === "event" ? "bg-amber-600 hover:bg-amber-500" : "bg-cyan-600 hover:bg-cyan-500"}`}>保存</button>
               </div>
             </div>
           </div>

@@ -263,7 +263,7 @@ async def generate_ai_text(prompt: str) -> str:
     meta = await generate_ai_text_with_metadata(prompt)
     return meta["text"]
 
-async def ask_strategy_ai(context_data: str, delta: float, past_learning: str, username: str = "すこんぶ") -> str:
+async def ask_strategy_ai(context_data: str, delta: float, past_learning: str, username: str = "ユーザー") -> str:
     status_msg = f"現在は理想より {delta:.4f}% リードしています。この調子で進めましょう！" if delta >= 0 \
                 else f"現在は理想より {abs(delta):.4f}% 遅れています。無理のない範囲で巻き返しましょう！"
     
@@ -295,7 +295,7 @@ async def ask_strategy_ai(context_data: str, delta: float, past_learning: str, u
     else:
         return f"{username}さん、焦らず一歩ずつ進めましょう。まずは小さく始められる行動から手を付けてみてください。"
 
-def generate_heuristic_response(history: list, new_message: str, username: str = "すこんぶ") -> str:
+def generate_heuristic_response(history: list, new_message: str, username: str = "ユーザー") -> str:
     msg_lower = new_message.lower()
     
     # 投資・資産関連
@@ -334,7 +334,7 @@ def generate_heuristic_response(history: list, new_message: str, username: str =
         ]
         return random.choice(responses)
 
-async def chat_with_ollama(history: list, new_message: str, username: str = "すこんぶ") -> str:
+async def chat_with_ollama(history: list, new_message: str, username: str = "ユーザー") -> str:
     formatted_history = ""
     for msg in history:
         role = msg.get("role") if isinstance(msg, dict) else getattr(msg, "role", "user")

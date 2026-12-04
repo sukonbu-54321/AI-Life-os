@@ -35,7 +35,7 @@ function getAuthHeaders(includeJsonContentType = false): HeadersInit {
 }
 
 export const kakeiboService = {
-  async fetchSummary(baseDefenseBalance = 54000) {
+  async fetchSummary(baseDefenseBalance = 0) {
     const res = await fetch(`${BASE_URL}/api/v1/kakeibo/summary?base_defense_balance=${baseDefenseBalance}`,{
       headers: getAuthHeaders(),
     });

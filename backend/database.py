@@ -92,6 +92,20 @@ def migrate_database():
                     conn.commit()
                     print("vision テーブルのスキーマ移行が正常に完了しました。")
 
+        if 'users' in inspector.get_table_names():
+            columns = [col['name'] for col in inspector.get_columns('users')]
+            with engine.connect() as conn:
+                modified = False
+                if 'is_guest' not in columns:
+                    conn.execute(text("ALTER TABLE users ADD COLUMN is_guest BOOLEAN DEFAULT FALSE"))
+                    modified = True
+                if 'created_at' not in columns:
+                    conn.execute(text("ALTER TABLE users ADD COLUMN created_at TIMESTAMP"))
+                    modified = True
+                if modified:
+                    conn.commit()
+                    print("users テーブルのスキーマ移行が正常に完了しました。")
+
         # マルチユーザー化 & user_id: int 型統一に伴う既存DB (PostgreSQL / Neon / SQLite) の自動スキーマ移行
         user_id_tables = [
             'health', 'vision', 'selfinvestment', 'dailyinsight',

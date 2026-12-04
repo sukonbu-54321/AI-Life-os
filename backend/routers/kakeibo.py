@@ -12,81 +12,87 @@ from dependencies import get_current_user_id
 router = APIRouter(prefix="/kakeibo", tags=["Kakeibo"])
 
 @router.get("/summary")
-async def get_kakeibo_summary(base_defense_balance: int = 54000, session: Session = Depends(get_session)):
+async def get_kakeibo_summary(
+    base_defense_balance: int = 0,
+    session: Session = Depends(get_session),
+    user_id: int = Depends(get_current_user_id),
+):
     try:
         now = datetime.now()
         current_month_str = now.strftime("%Y-%m")
-        
-        budget_stmt = select(KakeiboBudget).where(KakeiboBudget.month == current_month_str)
+
+        budget_stmt = select(KakeiboBudget).where(
+            KakeiboBudget.month == current_month_str,
+            KakeiboBudget.user_id == user_id,
+        )
         budget_record = session.exec(budget_stmt).first()
-        if not budget_record:
-            budget_record = KakeiboBudget(amount=100000, month=current_month_str)
-            session.add(budget_record)
-            session.flush()
-        
-        monthly_budget = budget_record.amount
-        
+        monthly_budget = budget_record.amount if budget_record else 0
+
         start_of_month = datetime(now.year, now.month, 1)
         if now.month == 12:
             end_of_month = datetime(now.year + 1, 1, 1)
         else:
             end_of_month = datetime(now.year, now.month + 1, 1)
-            
-        fixed_costs_stmt = select(KakeiboFixedCost).where(KakeiboFixedCost.is_active == True)
+
+        fixed_costs_stmt = select(KakeiboFixedCost).where(
+            KakeiboFixedCost.is_active == True,
+            KakeiboFixedCost.user_id == user_id,
+        )
         active_fixed_costs = session.exec(fixed_costs_stmt).all()
-        
-        if not active_fixed_costs:
-            default_fixed = [
-                KakeiboFixedCost(amount=65000, category="固定費", note="家賃", day_of_month=25),
-                KakeiboFixedCost(amount=5000, category="固定費", note="通信費", day_of_month=1)
-            ]
-            for df in default_fixed:
-                session.add(df)
-            active_fixed_costs = default_fixed
 
         for fc in active_fixed_costs:
             existing_txs_stmt = select(KakeiboTransaction).where(
+                KakeiboTransaction.user_id == user_id,
                 KakeiboTransaction.note == fc.note,
                 KakeiboTransaction.recorded_at >= start_of_month,
-                KakeiboTransaction.recorded_at < end_of_month
+                KakeiboTransaction.recorded_at < end_of_month,
             )
             existing_txs = session.exec(existing_txs_stmt).all()
-            
+
             # 同じ項目名なら既存のものをなくし、登録したもののみ残す
             if len(existing_txs) != 1 or existing_txs[0].amount != fc.amount or not existing_txs[0].is_fixed_cost:
                 for tx in existing_txs:
                     session.delete(tx)
-                
+
                 recorded_date = datetime(now.year, now.month, min(fc.day_of_month, calendar.monthrange(now.year, now.month)[1]))
                 new_tx = KakeiboTransaction(
+                    user_id=user_id,
                     amount=fc.amount,
                     category=fc.category,
                     note=fc.note,
                     is_fixed_cost=True,
-                    recorded_at=recorded_date
+                    recorded_at=recorded_date,
                 )
                 session.add(new_tx)
 
         tx_stmt = select(func.sum(KakeiboTransaction.amount)).where(
+            KakeiboTransaction.user_id == user_id,
             KakeiboTransaction.recorded_at >= start_of_month,
-            KakeiboTransaction.recorded_at < end_of_month
+            KakeiboTransaction.recorded_at < end_of_month,
         )
         total_spent = session.exec(tx_stmt).one() or 0
         remaining_budget = monthly_budget - total_spent
-        
+
         days_in_month = calendar.monthrange(now.year, now.month)[1]
         elapsed_days = now.day
         elapsed_ratio = elapsed_days / days_in_month
         spent_ratio = total_spent / monthly_budget if monthly_budget > 0 else 0
-        status_msg = "順調！" if spent_ratio <= elapsed_ratio else "要警戒！"
-        
-        sum_income = session.exec(select(func.sum(FiveAssetsLog.side_income))).one() or 0
-        sum_noise = session.exec(select(func.sum(FiveAssetsLog.noise_expense))).one() or 0
+        if monthly_budget == 0 and total_spent == 0:
+            status_msg = "未設定"
+        else:
+            status_msg = "順調！" if spent_ratio <= elapsed_ratio else "要警戒！"
+
+        sum_income = session.exec(
+            select(func.sum(FiveAssetsLog.side_income)).where(FiveAssetsLog.user_id == user_id)
+        ).one() or 0
+        sum_noise = session.exec(
+            select(func.sum(FiveAssetsLog.noise_expense)).where(FiveAssetsLog.user_id == user_id)
+        ).one() or 0
         free_defense_balance = base_defense_balance + sum_income - sum_noise
-        
+
         # 改ざん防止のための生存期間 (Survival Runway) のバックエンド計算移行 (最低コスト: 10,000円)
         monthly_cost = total_spent if total_spent >= 10000 else 10000
-        survival_runway = round(free_defense_balance / monthly_cost, 1)
+        survival_runway = round(free_defense_balance / monthly_cost, 1) if free_defense_balance > 0 else 0.0
 
         session.commit()
 
@@ -154,9 +160,10 @@ async def create_transaction(data: KakeiboTransactionCreate, session: Session = 
         raise HTTPException(status_code=500, detail="支出の記録に失敗しました。")
 
 @router.post("/fixed-cost", status_code=status.HTTP_201_CREATED)
-async def create_fixed_cost(data: KakeiboFixedCostCreate, session: Session = Depends(get_session)):
+async def create_fixed_cost(data: KakeiboFixedCostCreate, session: Session = Depends(get_session), user_id: int = Depends(get_current_user_id)):
     try:
         db_fc = KakeiboFixedCost.model_validate(data)
+        db_fc.user_id = user_id
         session.add(db_fc)
         session.commit()
         session.refresh(db_fc)
@@ -167,15 +174,19 @@ async def create_fixed_cost(data: KakeiboFixedCostCreate, session: Session = Dep
         raise HTTPException(status_code=500, detail="固定費設定の登録に失敗しました。")
 
 @router.post("/budget", status_code=status.HTTP_201_CREATED)
-async def create_budget(data: KakeiboBudgetCreate, session: Session = Depends(get_session)):
+async def create_budget(data: KakeiboBudgetCreate, session: Session = Depends(get_session), user_id: int = Depends(get_current_user_id)):
     try:
-        budget_stmt = select(KakeiboBudget).where(KakeiboBudget.month == data.month)
+        budget_stmt = select(KakeiboBudget).where(
+            KakeiboBudget.month == data.month,
+            KakeiboBudget.user_id == user_id,
+        )
         db_budget = session.exec(budget_stmt).first()
         if db_budget:
             db_budget.amount = data.amount
         else:
             db_budget = KakeiboBudget.model_validate(data)
-            
+            db_budget.user_id = user_id
+
         session.add(db_budget)
         session.commit()
         session.refresh(db_budget)

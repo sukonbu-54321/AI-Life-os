@@ -192,7 +192,8 @@ export default function MagicConsole({ onParsed }: MagicConsoleProps) {
         setInputVal('');
         if (onParsed) onParsed();
       } else {
-        setFeedback({ text: '🦊 「すこんぶさん、ごめん！うまく解釈できなかったからハッシュタグをつけて入力してみて！」', isError: true });
+        const displayName = (typeof window !== 'undefined' && localStorage.getItem('my_life_os_username')) || 'ユーザー';
+        setFeedback({ text: `🦊 「${displayName}さん、うまく解釈できなかったよ。ハッシュタグをつけて入力してみて！」`, isError: true });
       }
     } catch (err) {
       console.error(err);
@@ -203,32 +204,32 @@ export default function MagicConsole({ onParsed }: MagicConsoleProps) {
   };
 
   return (
-    <div className="w-full max-w-4xl p-5 border-2 border-purple-500 border-opacity-35 bg-black bg-opacity-30 backdrop-blur-md rounded-2xl shadow-2xl relative overflow-hidden transition-all duration-500">
+    <div className="w-full max-w-4xl p-4 sm:p-5 border border-[var(--hud-border)] border-t-[var(--hud-border-top)] bg-[var(--hud-panel)] backdrop-blur-md hud-chamfer shadow-xl relative overflow-hidden transition-all duration-300">
       {/* HUD感のあるデコレーションライン */}
-      <div className="absolute right-0 top-0 w-24 h-24 bg-purple-500 opacity-5 pointer-events-none blur-3xl" />
-      
+      <div className="absolute right-0 top-0 w-24 h-24 bg-cyan-500 opacity-5 pointer-events-none blur-3xl" />
+
       <form onSubmit={handleCommandSubmit} className="flex flex-col gap-3">
-        <h3 className="text-[10px] font-black tracking-[0.25em] text-purple-400 uppercase flex items-center gap-1.5 select-none">
+        <h3 className="text-[10px] font-black tracking-[0.25em] text-cyan-400 uppercase flex items-center gap-1.5 select-none">
           <span>🔮</span> Magic Command Console
         </h3>
 
-        <div className="flex items-center gap-2 bg-black/60 border border-purple-900/50 rounded-xl p-1.5 sm:p-2 min-h-[44px] shadow-inner focus-within:border-purple-500 transition-all">
-          <span className="font-mono text-purple-400 font-bold select-none text-sm pl-2 shrink-0">&gt;_</span>
+        <div className="flex items-center gap-2 bg-[var(--hud-input)] border border-white/10 hud-chamfer-sm p-1.5 sm:p-2 min-h-[44px] shadow-inner focus-within:border-cyan-400/70 transition-all">
+          <span className="font-mono text-cyan-400 font-bold select-none text-sm pl-2 shrink-0">&gt;_</span>
           <input
             type="text"
             value={inputVal}
             onChange={(e) => setInputVal(e.target.value)}
             disabled={loading}
-            placeholder="例: ランチ 1200 #kakeibo / 7h睡眠 #health"
-            className="min-w-0 flex-1 bg-transparent text-white border-0 outline-none text-xs placeholder-gray-400 font-sans py-1.5"
+            placeholder="例: 勉強 1h #study / 食費 1000 #kakeibo"
+            className="min-w-0 flex-1 bg-transparent text-[#f1f5f9] border-0 outline-none text-xs placeholder-[#9ca3af] font-sans py-1.5"
           />
           {loading ? (
-            <div className="w-5 h-5 mr-2 border-2 border-purple-500 border-t-transparent rounded-full animate-spin flex-shrink-0" />
+            <div className="w-5 h-5 mr-2 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin flex-shrink-0" />
           ) : (
             <button
               type="submit"
               disabled={!inputVal.trim()}
-              className="flex-shrink-0 bg-purple-600/30 border border-purple-500/50 hover:bg-purple-600 hover:text-white disabled:opacity-30 text-purple-300 text-xs font-bold px-3.5 py-1.5 min-h-[36px] rounded-lg uppercase tracking-wider transition-all cursor-pointer active:scale-95 flex items-center justify-center"
+              className="flex-shrink-0 bg-cyan-600/25 border border-cyan-400/50 hover:bg-cyan-500 hover:text-[#0f131d] disabled:opacity-30 text-cyan-300 text-xs font-bold px-3.5 py-1.5 min-h-[36px] hud-chamfer-sm uppercase tracking-wider transition-all cursor-pointer active:scale-95 flex items-center justify-center"
             >
               Parse
             </button>
@@ -237,21 +238,21 @@ export default function MagicConsole({ onParsed }: MagicConsoleProps) {
 
         {/* コマンド入力のフィードバックメッセージ */}
         {feedback && (
-          <div className={`text-[10px] font-mono font-bold leading-relaxed px-4 py-1.5 rounded-lg border ${
-            feedback.isError 
-              ? 'bg-red-950/20 border-red-900/30 text-red-400' 
-              : 'bg-emerald-950/20 border-emerald-900/30 text-emerald-400'
+          <div className={`text-[10px] font-mono font-bold leading-relaxed px-4 py-1.5 hud-chamfer-sm border ${
+            feedback.isError
+              ? 'bg-red-950/35 border-red-500/40 text-red-300'
+              : 'bg-emerald-950/35 border-emerald-500/40 text-emerald-300'
           } animate-in fade-in duration-300`}>
             {feedback.text}
           </div>
         )}
 
         {/* ヘルプガイド */}
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-[8px] font-mono text-white select-none pt-1 border-t border-white/5">
-          <div><span className="text-purple-400/60 font-bold">家計簿</span>: 1200 #kakeibo ランチ</div>
-          <div><span className="text-purple-400/60 font-bold">健康</span>: 7.5h 2.0L 😊 #health</div>
-          <div><span className="text-purple-400/60 font-bold">学習</span>: 4 #study AWS資格学習</div>
-          <div><span className="text-purple-400/60 font-bold">AI自動</span>: 「今日は7h寝て、本を3000円で買った」</div>
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 text-[9px] font-mono text-[#cbd5e1] select-none pt-1.5 border-t border-white/10">
+          <div><span className="text-amber-400 font-bold">家計簿</span>: 1000 #kakeibo 食費</div>
+          <div><span className="text-emerald-400 font-bold">健康</span>: 7.5h 2.0L 😊 #health</div>
+          <div><span className="text-cyan-400 font-bold">学習</span>: 2 #study 勉強</div>
+          <div><span className="text-[#9ca3af] font-bold">AI自動</span>: 「7h寝て、食費に1000円使った」</div>
         </div>
       </form>
     </div>

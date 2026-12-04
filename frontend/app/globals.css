@@ -1,9 +1,37 @@
 @import url('https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Michroma&family=Orbitron:wght@400;700;900&display=swap');
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+:root,
+[data-theme="universal"] {
+  --background: #141926;
+  --foreground: #f1f5f9;
+  --hud-bg: #141926;
+  --hud-panel: rgba(29, 36, 54, 0.88);
+  --hud-panel-solid: #1d2436;
+  --hud-input: #0f131d;
+  --hud-text: #f1f5f9;
+  --hud-text-sub: #cbd5e1;
+  --hud-text-muted: #9ca3af;
+  --hud-border: rgba(56, 189, 248, 0.25);
+  --hud-border-top: rgba(255, 255, 255, 0.16);
+  --hud-accent: #22d3ee;
+  --hud-accent-glow: rgba(34, 211, 238, 0.32);
+}
+
+[data-theme="laferrari"] {
+  --background: #12141a;
+  --foreground: #f1f5f9;
+  --hud-bg: #12141a;
+  --hud-panel: rgba(27, 31, 41, 0.88);
+  --hud-panel-solid: #1b1f29;
+  --hud-input: #0d0f14;
+  --hud-text: #f1f5f9;
+  --hud-text-sub: #cbd5e1;
+  --hud-text-muted: #9ca3af;
+  --hud-border: rgba(239, 68, 68, 0.35);
+  --hud-border-top: rgba(248, 113, 113, 0.5);
+  --hud-accent: #ef4444;
+  --hud-accent-glow: rgba(239, 68, 68, 0.38);
 }
 
 @theme inline {
@@ -13,18 +41,12 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--hud-bg);
+  color: var(--hud-text);
 }
 
+/* フォント定義（laferrari / universal 維持） */
 .font-simple {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif !important;
 }
@@ -35,4 +57,106 @@ body {
 
 .font-laferrari {
   font-family: 'Orbitron', 'Michroma', sans-serif !important;
+}
+
+/* ==================== Cyberpunk 2077 / 鳴潮風 HUD スタイル ==================== */
+
+/* 斜めカット形状 (大パネル・カード用) */
+.hud-chamfer {
+  clip-path: polygon(
+    12px 0,
+    100% 0,
+    100% calc(100% - 12px),
+    calc(100% - 12px) 100%,
+    0 100%,
+    0 12px
+  );
+}
+
+/* 斜めカット形状 (ボタン・ナビ・バッジ用) */
+.hud-chamfer-sm {
+  clip-path: polygon(
+    6px 0,
+    100% 0,
+    100% calc(100% - 6px),
+    calc(100% - 6px) 100%,
+    0 100%,
+    0 6px
+  );
+}
+
+/* 薄いグリッド背景 (Universal / 案C: ミッドナイト・スレート × シアン) */
+.hud-grid-bg {
+  background-color: #141926;
+  background-image:
+    radial-gradient(circle at 18% 0%, rgba(34, 211, 238, 0.08), transparent 45%),
+    radial-gradient(circle at 85% 100%, rgba(16, 185, 129, 0.06), transparent 45%),
+    linear-gradient(rgba(56, 189, 248, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(56, 189, 248, 0.055) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
+}
+
+/* 薄いグリッド背景 (LaFerrari / 案A: カーボン・ガンメタル × クリムゾン) */
+.hud-grid-bg-red {
+  background-color: #12141a;
+  background-image:
+    radial-gradient(circle at 20% 0%, rgba(239, 68, 68, 0.1), transparent 45%),
+    radial-gradient(circle at 85% 100%, rgba(245, 158, 11, 0.06), transparent 45%),
+    linear-gradient(rgba(239, 68, 68, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(239, 68, 68, 0.055) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 28px 28px, 28px 28px;
+}
+
+/* 微細なスキャンライン演出（視認性を損なわない極薄テクスチャ） */
+.hud-scanlines {
+  position: relative;
+}
+
+.hud-scanlines::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.015) 0px,
+    rgba(255, 255, 255, 0.015) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+/* HUD 共通グラスモーフィズムパネル & 入力領域ユーティリティ */
+.hud-surface {
+  background-color: var(--hud-panel);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--hud-border);
+  border-top-color: var(--hud-border-top);
+  color: var(--hud-text);
+}
+
+.hud-inset {
+  background-color: var(--hud-input);
+  color: var(--hud-text);
+}
+
+/* スリムカスタムスクロールバー */
+.scrollbar-thin::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: rgba(15, 19, 29, 0.45);
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.28);
+  border-radius: 9999px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.5);
 }

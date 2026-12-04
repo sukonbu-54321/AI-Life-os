@@ -4,17 +4,17 @@ import random
 def generate_action_recommendation(health_data: HealthCreate) -> str:
     if health_data.excellent:
         actions = [
-            "絶好調！AWS SAAの模擬試験を1回分一気に解ききろう！",
-            "最強状態！AI Life-OSの新機能（タスク機能）の設計を一気に進めよう！",
-            "脳がクリア！応用情報技術者の過去問道場で苦手分野を潰そう！"
+            "絶好調です！優先度の高い学習やタスクに集中して取り組みましょう！",
+            "コンディション抜群です！今日一番重要な課題を一気に進めてみましょう！",
+            "頭が冴えています！苦手分野の復習やアウトプットに挑戦しましょう！"
         ]
         return random.choice(actions)
-  
+
     elif health_data.good:
-        return "通常運転。まずはLife-OSのコードを1コミット進める。その後、学校の課題を最速で終わらせよう。"
-        
+        return "順調なコンディションです。まずは小さなタスクから着実に進めていきましょう。"
+
     elif health_data.bad:
-        return "【警告: リソース枯渇】今日はコードを書かない！早風呂に入って、22時までに完全に睡眠環境（ゲーミングホテル風）を整えて寝ろ！"
-        
+        return "【警告: リソース枯渇】無理は禁物です！今日は早めに作業を切り上げ、十分な睡眠と休息を優先しましょう。"
+
     else:
-        return f"「{health_data.note}」の状態ですね。まずは深呼吸。無理せず、できる範囲でLife-OSの改善案をメモするだけに留めましょう。"
+        return f"「{health_data.note}」の状態ですね。まずは深呼吸して、無理のない範囲でできることから進めましょう。"

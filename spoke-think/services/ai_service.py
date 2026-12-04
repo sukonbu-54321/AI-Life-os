@@ -33,7 +33,7 @@ async def call_gemini_api(prompt: str) -> str:
         print(f"Gemini API Call Error: {e}")
     return ""
 
-def generate_heuristic_response(history: list, new_message: str, username: str = "すこんぶ") -> str:
+def generate_heuristic_response(history: list, new_message: str, username: str = "ユーザー") -> str:
     msg_lower = new_message.lower()
     
     if any(k in msg_lower for k in ["fire", "投資", "貯金", "節約", "資産", "株", "お金", "収支", "予算", "家計簿"]):
@@ -67,7 +67,7 @@ def generate_heuristic_response(history: list, new_message: str, username: str =
         ]
         return random.choice(responses)
 
-async def chat_with_ollama(history: list, new_message: str, username: str = "すこんぶ") -> str:
+async def chat_with_ollama(history: list, new_message: str, username: str = "ユーザー") -> str:
     formatted_history = ""
     for msg in history:
         role = msg.get("role") if isinstance(msg, dict) else getattr(msg, "role", "user")

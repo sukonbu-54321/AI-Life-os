@@ -53,8 +53,9 @@ export interface SummaryData {
   delta: number;
   theoretical_progress: number;
   progress: number;
-  remaining_days: number; // ★ ここを追加！
+  remaining_days: number | null;
   the_one_thing: string;
+  username?: string;
   brain_buff?: boolean;
   debug_alert?: string | null;
 }
@@ -65,7 +66,7 @@ export interface SummaryResponse {
   error?: string | null;
 }
 
-export async function fetchSummary(period: string = "all", baseDefenseBalance = 54000): Promise<SummaryResponse> {
+export async function fetchSummary(period: string = "all", baseDefenseBalance = 0): Promise<SummaryResponse> {
   try {
     const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000";
     const headers: HeadersInit = { "Content-Type": "application/json" };
@@ -93,7 +94,7 @@ export async function fetchSummary(period: string = "all", baseDefenseBalance = 
         theoretical_progress: 0,
         delta: 0,
         progress: 0,
-        remaining_days: 0,
+        remaining_days: null,
         the_one_thing: "サーバー未起動"
       },
       error: String(error)
