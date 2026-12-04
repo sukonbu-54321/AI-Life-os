@@ -1,5 +1,5 @@
 # 🚀 AI Life-OS
-[![AI Life-OS CI Pipeline](https://github.com/sukonbu-54321/My-life-os/actions/workflows/ci.yml/badge.svg)](https://github.com/sukonbu-54321/My-life-os/actions/workflows/ci.yml)
+[![AI Life-OS CI Pipeline](https://github.com/sukonbu-54321/AI-Life-os/actions/workflows/ci.yml/badge.svg)](https://github.com/sukonbu-54321/AI-Life-os/actions/workflows/ci.yml)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-009688?logo=fastapi&logoColor=white)
 ![Next.js](https://img.shields.io/badge/Next.js-App_Router-000000?logo=next.js&logoColor=white)
@@ -27,10 +27,11 @@ AI Life-OS は、日々の行動ログ（健康・睡眠・家計簿・投資・
 
 ![コックピット型 HUD ダッシュボード](images/dashboard_main.png)
 
-- 目標達成日までの逆算カウントダウンと、進捗率のマラソン形式での可視化
-- 意志力を使わずに済む「今日一番重要なタスク（The One Thing）」の自動提案
-- 自然言語・ショートカットによる一括入力コンソール（Magic Command）
-- 全 Spoke サービスの同期状態を一括確認できる Single Source of Truth（SSOT）パネル
+- 全スポーク（`00`〜`05`）を最上部に統合した共通トップナビゲーション（`SpokeNav`：PC は横一列 1 クリック移動、スマホはハンバーガーメニュー展開）
+- 視認性と没入感を両立した 2 種類の HUD テーマ切替（`UNIVERSAL`：ミッドナイト・スレート × シアン / `LAFERRARI`：カーボン・ガンメタル × クリムゾン）
+- 仮データを排した `0.00%` スタートの進捗バーと、目標達成日までの逆算カウントダウン
+- 意志力を使わずに済む「今日一番重要なタスク（The One Thing）」の自動提案（ログインユーザー名を動的反映）
+- 自然言語・ショートカットによる一括入力コンソール（Magic Command）と、全 Spoke 同期状態を確認できる SSOT パネル
 
 ### 2. 習慣化＆スケジュールカレンダー
 
@@ -203,8 +204,8 @@ ECS（Fargate）での検証中に発生した障害と、原因を特定して�
 **厳格な JWT 認可制御とゼロトラスト DI（Dependency Injection）**
 
 * パスワード保存には、外部ライブラリに依存せず標準の `hashlib.pbkdf2_hmac`（SHA-256 / 100,000 回イテレーション + 16 バイトの暗号論的疑似乱数ソルト）を採用しています。認証検証にはタイミング攻撃を防ぐため `hmac.compare_digest` を使用しています（`backend/utils/auth_helper.py`）。
-* 各エンドポイントの DI（`backend/dependencies.py`）では、トークン未指定・改ざん・有効期限切れの場合に暗黙の認証フォールバックを一切行わず、即座に `401 Unauthorized` を返します。
-* 開発用のゲストログイン（`POST /api/v1/auth/guest`）は、本番環境（`ENVIRONMENT=production`）では `403 Forbidden` で遮断するセーフガードを実装しています。
+* 各エンドポイントの DI（`backend/dependencies.py`）では、トークン未指定・改ざん・有効期限切れの場合に暗黙の認証フォールバックを一切行わず、即座に `401 Unauthorized` を返します。フロントエンド側でも `401` 応答を検知すると期限切れトークンを自動クリアしてログイン画面へ安全に復帰します。
+* ゲストログイン（`POST /api/v1/auth/guest`）では、セッションごとに独立した一時ゲストユーザー（`guest_<uuid>` / `is_guest=True`）を発行し、通常ユーザーのデータと完全に分離しています。ログアウト時には `POST /api/v1/auth/guest/logout` により該当ゲストに紐づく全テーブルのレコードと一時ユーザー本体を DB から自動消去します（タブ閉じ等で残存した 24 時間超のゲストデータも自動クリーンアップ、通常ユーザーからの誤呼び出しは `403 Forbidden` で保護）。なお、環境変数 `DISABLE_GUEST_LOGIN=true` でゲストログイン自体を無効化することも可能です。
 
 **シークレット管理の完全分離（12-Factor App 準拠）**
 
@@ -291,7 +292,7 @@ ECS（Fargate）での検証中に発生した障害と、原因を特定して�
 ## 4. ディレクトリ構成
 
 ```text
-My-life-os/
+AI-Life-os/
 ├── .env.example                 # ルート / Docker Compose 用環境変数テンプレート
 ├── .gitignore                   # 機密情報・ビルド成果物の厳格な除外ルール
 ├── docker-compose.yml           # Hub + 5 Spokes + PostgreSQL + Frontend 一括起動構成
@@ -300,18 +301,18 @@ My-life-os/
 │   ├── .env.example             # バックエンド用環境変数テンプレート
 │   ├── Dockerfile               # バックエンド用コンテナ定義
 │   ├── main.py                  # アプリ起動・CORS・グローバル例外ハンドラー・Mangum・/healthz
-│   ├── database.py              # DB エンジン動的切替・コネクションプール・自動リトライ
+│   ├── database.py              # DB エンジン動的切替・コネクションプール・自動リトライ・スキーマ自動移行
 │   ├── dependencies.py          # 厳格な JWT 検証 DI ミドルウェア
 │   ├── models.py                # SQLModel テーブル定義 & Pydantic バリデーション
-│   ├── routers/                 # ドメイン別 API ルーター (/api/v1/*)
+│   ├── routers/                 # ドメイン別 API ルーター (/api/v1/*、ゲスト自動クリーンアップ含む)
 │   ├── services/                # AI ルーティング (Gemini/Ollama) & ビジネスロジック
 │   ├── utils/                   # PBKDF2 ハッシュ化 & JWT 署名/検証ヘルパー (auth_helper.py)
-│   └── tests/                   # Pytest 単体・統合テストスイート
+│   └── tests/                   # Pytest 単体・統合テストスイート (ゲスト分離・初期進捗検証含む)
 ├── frontend/                    # ⚡ Next.js App Router Client
 │   ├── .env.example             # フロントエンド用環境変数テンプレート
 │   ├── Dockerfile               # マルチステージビルド Dockerfile (Node 20 Alpine)
 │   ├── app/                     # 画面ルーティング (Dashboard, Calendar, Health, Kakeibo, etc.)
-│   ├── components/              # UI コンポーネント (CoreHUD, AuthModal, SyncController, etc.)
+│   ├── components/              # UI コンポーネント (SpokeNav, CoreHUD, CoreSlider, AuthModal, SyncController, etc.)
 │   ├── services/                # API クライアント & IndexedDB オフライン同期サービス
 │   └── tests/                   # Vitest フロントエンドテスト
 └── spoke-{calendar,health,kakeibo,study,think}/  # 🧩 各ドメイン独立マイクロサービス
@@ -329,12 +330,11 @@ My-life-os/
 **1. リポジトリのクローンと環境変数ファイルの作成**
 
 ```powershell
-git clone [https://github.com/sukonbu-54321/My-life-os.git](https://github.com/sukonbu-54321/My-life-os.git)
-cd My-life-os
+git clone https://github.com/sukonbu-54321/AI-Life-os.git
+cd AI-Life-os
 
 # テンプレートから .env を作成（PowerShell。macOS / Linux では cp .env.example .env）
 Copy-Item .env.example .env
-
 ```
 
 **2. シークレットキーの生成と `.env` の設定**
@@ -344,7 +344,6 @@ Copy-Item .env.example .env
 ```bash
 # 32バイトの暗号論的乱数キーを生成
 python -c "import secrets; print(secrets.token_urlsafe(32))"
-
 ```
 
 `.env` の編集例:
@@ -356,15 +355,13 @@ POSTGRES_PASSWORD=生成した安全なパスワード
 POSTGRES_DB=my_life_os
 JWT_SECRET_KEY=生成した32文字以上のランダムキー
 GEMINI_API_KEY=your_gemini_api_key_here  # 任意（未設定時はローカルOllamaまたはヒューリスティック応答へ自動フォールバック）
-ALLOWED_ORIGINS=http://localhost:3000,[http://127.0.0.1:3000](http://127.0.0.1:3000)
-
+ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
 ```
 
 **3. コンテナのビルドと起動**
 
 ```bash
 docker compose up --build -d
-
 ```
 
 * フロントエンド UI: http://localhost:3000
@@ -373,19 +370,21 @@ docker compose up --build -d
 
 ### 方法B: ローカル環境（Python venv + Node.js）で個別起動する場合
 
+PostgreSQL を用意せず SQLite で手軽に動作確認したい場合は、`DATABASE_URL="sqlite:///database.db"` を指定して Hub API 単体で起動できます。
+
 **1. バックエンド（Hub）の起動**
 
 ```powershell
 cd backend
 Copy-Item .env.example .env
-# ※ 必要に応じて backend/.env 内の JWT_SECRET_KEY や DATABASE_URL を編集（未設定時は SQLite に自動フォールバック）
+# ※ PostgreSQL を使わず SQLite で起動する場合は以下を実行
+$env:DATABASE_URL="sqlite:///database.db"
 
 python -m venv venv
 .\venv\Scripts\Activate.ps1
 pip install -r ..\requirements.txt
 
 uvicorn main:app --reload --host 127.0.0.1 --port 8000
-
 ```
 
 **2. フロントエンドの起動**
@@ -393,11 +392,13 @@ uvicorn main:app --reload --host 127.0.0.1 --port 8000
 ```powershell
 cd frontend
 Copy-Item .env.example .env.local
+# ※ Hub API (8000) 単体で全スポーク画面を動かす場合は、.env.local 内の各 NEXT_PUBLIC_*_API_URL を http://127.0.0.1:8000 に設定
 
 npm install
 npm run dev
-
 ```
+
+> **ゲスト体験について**: ログイン画面の「ゲストとしてログイン」を使用すると、独立した一時セッションで全機能を試すことができます。ログアウト時にゲスト用の DB データは自動で消去されます。
 
 ---
 
