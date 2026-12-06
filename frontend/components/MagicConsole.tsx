@@ -3,6 +3,7 @@
 
 import { useState } from 'react';
 import { pendingSyncService } from '../services/pending_sync_service';
+import { evaluateRPNExpression } from '../utils/algorithms';
 
 interface MagicConsoleProps {
   onParsed?: () => void;
@@ -28,18 +29,32 @@ export default function MagicConsole({ onParsed }: MagicConsoleProps) {
   const [feedback, setFeedback] = useState<{ text: string; isError: boolean } | null>(null);
 
   // フロントエンド用Regexパースヘルパー
-  const parseWithRegex = (text: string): boolean => {
+  const parseWithRegex = async (text: string): Promise<boolean> => {
     const lowerText = text.toLowerCase();
     
-    // 1. 家計簿タグの検出
+    // 1. 家計簿タグの検出（逆ポーランド記法 O(N) で数式入力例: 1200+500*2 にも対応）
     if (lowerText.includes('#kakeibo') || lowerText.includes('#家計簿')) {
-      // 数値を抽出
-      const amountMatch = text.match(/\d+/);
-      if (!amountMatch) {
-        setFeedback({ text: '⚠️ 金額（数値）を入力してください。例: 1200 #kakeibo ランチ', isError: true });
-        return true;
+      const exprMatch = text.match(/[\d()]+(?:\s*[+\-*/]\s*[\d()]+)+/);
+      let amount: number | null = null;
+      let matchedToken = '';
+
+      if (exprMatch) {
+        const evaluated = evaluateRPNExpression(exprMatch[0]);
+        if (evaluated !== null && evaluated > 0) {
+          amount = Math.round(evaluated);
+          matchedToken = exprMatch[0];
+        }
       }
-      const amount = Number(amountMatch[0]);
+
+      if (amount === null) {
+        const amountMatch = text.match(/\d+/);
+        if (!amountMatch) {
+          setFeedback({ text: '⚠️ 金額（数値または数式）を入力してください。例: 1200+500 #kakeibo ランチ', isError: true });
+          return true;
+        }
+        amount = Number(amountMatch[0]);
+        matchedToken = amountMatch[0];
+      }
 
       // カテゴリ選定
       let category = 'その他';
@@ -61,7 +76,8 @@ export default function MagicConsole({ onParsed }: MagicConsoleProps) {
       // 残りの文字をメモにする
       const noteClean = text
         .replace(/#\S+/g, '') // ハッシュタグ削除
-        .replace(/\d+/g, '')  // 数値削除
+        .replace(matchedToken, '') // 金額・数式削除
+        .replace(/\d+/g, '')  // 残りの数値削除
         .trim();
       const note = noteClean || `${category}支出`;
 
@@ -72,7 +88,7 @@ export default function MagicConsole({ onParsed }: MagicConsoleProps) {
         isFixedCost
       };
 
-      pendingSyncService.addPendingLog('kakeibo', payload);
+      await pendingSyncService.addPendingLog('kakeibo', payload);
       setFeedback({ text: `✓ 家計簿に登録しました: ${amount}円 (${category} - ${note})`, isError: false });
       return true;
     }
@@ -108,7 +124,7 @@ export default function MagicConsole({ onParsed }: MagicConsoleProps) {
         daily_image: null
       };
 
-      pendingSyncService.addPendingLog('health', payload);
+      await pendingSyncService.addPendingLog('health', payload);
       setFeedback({ text: `✓ 健康ログに登録しました: 睡眠 ${sleepHours}h, 水分 ${waterIntake}L, 食事:${mealQuality}`, isError: false });
       return true;
     }
@@ -133,7 +149,7 @@ export default function MagicConsole({ onParsed }: MagicConsoleProps) {
         is_success: true
       };
 
-      pendingSyncService.addPendingLog('self_investment', payload);
+      await pendingSyncService.addPendingLog('self_investment', payload);
       setFeedback({ text: `✓ 自己投資PDCAに登録しました: ${planTask} (${pomodoroCount}ポモドーロ完了)`, isError: false });
       return true;
     }
@@ -149,7 +165,7 @@ export default function MagicConsole({ onParsed }: MagicConsoleProps) {
     setFeedback(null);
 
     // Step 1: まずRegex高速パースを試みる
-    const matched = parseWithRegex(query);
+    const matched = await parseWithRegex(query);
     if (matched) {
       setInputVal('');
       if (onParsed) onParsed();
@@ -174,8 +190,8 @@ export default function MagicConsole({ onParsed }: MagicConsoleProps) {
       if (result.success && result.logs && result.logs.length > 0) {
         let successMsg = "✓ AIパース成功: ";
         
-        result.logs.forEach((log: { type: 'health' | 'kakeibo' | 'self_investment'; payload: unknown }) => {
-          pendingSyncService.addPendingLog(log.type, log.payload);
+        for (const log of result.logs as { type: 'health' | 'kakeibo' | 'self_investment'; payload: unknown }[]) {
+          await pendingSyncService.addPendingLog(log.type, log.payload);
           if (log.type === 'kakeibo') {
             const p = log.payload as any;
             successMsg += `家計簿(${p.amount}円) `;
@@ -186,7 +202,7 @@ export default function MagicConsole({ onParsed }: MagicConsoleProps) {
             const p = log.payload as any;
             successMsg += `学習PDCA(${p.plan_task}) `;
           }
-        });
+        }
 
         setFeedback({ text: successMsg + "を一時保存しました。", isError: false });
         setInputVal('');

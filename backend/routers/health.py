@@ -212,3 +212,31 @@ async def get_daily_image(log_id: int, session: Session = Depends(get_session)):
         raise HTTPException(status_code=404, detail="Image not found")
         
     return RedirectResponse(url=db_status.daily_image)
+
+@router.get("/status/history")
+async def get_status_history(limit: int = 50, session: Session = Depends(get_session), user_id: int = Depends(get_current_user_id)):
+    try:
+        stmt = (
+            select(LifeStatusLog)
+            .where(LifeStatusLog.user_id == user_id)
+            .order_by(LifeStatusLog.date.desc())
+            .limit(limit)
+        )
+        items = session.exec(stmt).all()
+
+        history_list = []
+        for item in items:
+            history_list.append({
+                "id": item.id,
+                "user_id": item.user_id,
+                "date": item.date.isoformat(),
+                "sleep_hours": item.sleep_hours,
+                "water_intake": item.water_intake,
+                "exercise_minutes": item.exercise_minutes,
+                "meal_quality": item.meal_quality,
+                "has_image": item.daily_image is not None,
+            })
+        return {"success": True, "data": history_list}
+    except Exception as e:
+        print(f"Get Status History Error: {e}")
+        raise HTTPException(status_code=500, detail="ステータス履歴の取得に失敗しました。")

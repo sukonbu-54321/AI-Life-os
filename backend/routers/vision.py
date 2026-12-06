@@ -29,9 +29,14 @@ async def record_vision(
         # マルチユーザー対応
         db_vision.user_id = user_id
         
-        # 開始日のデフォルト補完
+        # 開始日のデフォルト補完とタイムゾーン正規化 (naive datetime に統一)
         if not db_vision.start_date:
             db_vision.start_date = datetime.now()
+        elif db_vision.start_date.tzinfo is not None:
+            db_vision.start_date = db_vision.start_date.replace(tzinfo=None)
+
+        if db_vision.target_date and db_vision.target_date.tzinfo is not None:
+            db_vision.target_date = db_vision.target_date.replace(tzinfo=None)
         
         session.add(db_vision)
         # 【完全性(Integrity)】database.py側の共通ロジックにより、例外発生時は自動ロールバック。不完全な保存を防ぐ。

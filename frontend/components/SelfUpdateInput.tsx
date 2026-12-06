@@ -126,7 +126,7 @@ export default function SelfUpdateInput({ brainBuff = false, onResult }: SelfUpd
   };
 
   // Submit PDCA to pending logs
-  const handleSubmitPDCA = () => {
+  const handleSubmitPDCA = async () => {
     if (!planTask.trim()) {
       alert("今日の課題（Plan）を入力してください！");
       return;
@@ -141,7 +141,7 @@ export default function SelfUpdateInput({ brainBuff = false, onResult }: SelfUpd
       is_success: isSuccess
     };
 
-    pendingSyncService.addPendingLog('self_investment', payload);
+    await pendingSyncService.addPendingLog('self_investment', payload);
     alert("自己投資PDCAを一時保存しました。\n同期時にDBに保存されます。");
     
     if (onResult) {

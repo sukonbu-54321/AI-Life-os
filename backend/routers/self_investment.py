@@ -1,8 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlmodel import Session, select
+from sqlmodel import Session, select, func
 from database import get_session
 from models import SelfInvestment, SelfInvestmentCreate, StudyPDCALog, StudyPDCALogCreate
 from datetime import date
+from typing import Optional
 from dependencies import get_current_user_id
 
 router = APIRouter()
@@ -82,3 +83,61 @@ async def upsert_pdca(data: StudyPDCALogCreate, session: Session = Depends(get_s
         session.rollback()
         print(f"PDCA Upsert Error: {e}")
         raise HTTPException(status_code=500, detail="PDCAの保存に失敗しました。")
+
+@router.get("/self-investment/history")
+async def get_investment_history(limit: int = 50, session: Session = Depends(get_session), user_id: int = Depends(get_current_user_id)):
+    try:
+        stmt = (
+            select(SelfInvestment)
+            .where(SelfInvestment.user_id == user_id)
+            .order_by(SelfInvestment.recorded_at.desc())
+            .limit(limit)
+        )
+        items = session.exec(stmt).all()
+        return {"success": True, "data": items}
+    except Exception as e:
+        print(f"Fetch Investment History Error: {e}")
+        raise HTTPException(status_code=500, detail="自己投資履歴の取得に失敗しました。")
+
+@router.get("/pdca/history")
+async def get_pdca_history(limit: int = 50, session: Session = Depends(get_session), user_id: int = Depends(get_current_user_id)):
+    try:
+        stmt = (
+            select(StudyPDCALog)
+            .where(StudyPDCALog.user_id == user_id)
+            .order_by(StudyPDCALog.date.desc())
+            .limit(limit)
+        )
+        items = session.exec(stmt).all()
+        return {"success": True, "data": items}
+    except Exception as e:
+        print(f"Fetch PDCA History Error: {e}")
+        raise HTTPException(status_code=500, detail="PDCA履歴の取得に失敗しました。")
+
+@router.get("/self-investment/xp")
+async def get_xp_status(session: Session = Depends(get_session), user_id: int = Depends(get_current_user_id)):
+    try:
+        total_xp = session.exec(select(func.sum(SelfInvestment.impact_score)).where(SelfInvestment.user_id == user_id)).one() or 0.0
+        total_minutes = session.exec(select(func.sum(SelfInvestment.duration_minutes)).where(SelfInvestment.user_id == user_id)).one() or 0
+        return {"success": True, "total_xp": total_xp, "total_minutes": total_minutes}
+    except Exception as e:
+        print(f"Fetch XP Status Error: {e}")
+        raise HTTPException(status_code=500, detail="XPステータスの取得に失敗しました。")
+
+@router.get("/pdca/total-pomodoros")
+async def get_total_pomodoros(start_date: Optional[str] = None, session: Session = Depends(get_session), user_id: int = Depends(get_current_user_id)):
+    try:
+        stmt = select(func.sum(StudyPDCALog.pomodoro_count)).where(StudyPDCALog.user_id == user_id)
+        if start_date:
+            try:
+                parsed_date = date.fromisoformat(start_date)
+                stmt = stmt.where(StudyPDCALog.date >= parsed_date)
+            except ValueError:
+                raise HTTPException(status_code=400, detail="Invalid start_date format. Use YYYY-MM-DD.")
+        total = session.exec(stmt).one() or 0
+        return {"success": True, "total": total}
+    except HTTPException as he:
+        raise he
+    except Exception as e:
+        print(f"Fetch Total Pomodoros Error: {e}")
+        raise HTTPException(status_code=500, detail="ポモドーロ総数の集計に失敗しました。")

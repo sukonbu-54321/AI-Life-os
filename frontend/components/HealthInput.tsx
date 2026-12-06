@@ -121,7 +121,7 @@ export default function HealthInputComponent({ onResult }: HealthInputComponentP
     }
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     const today = new Date().toISOString().split('T')[0];
     
     const payload = {
@@ -134,7 +134,7 @@ export default function HealthInputComponent({ onResult }: HealthInputComponentP
     };
 
     try {
-      pendingSyncService.addPendingLog('health', payload);
+      await pendingSyncService.addPendingLog('health', payload);
       alert('健康ライフログを一時保存しました。\n同期時にDBに保存されます。');
       
       if (uploadedImageUrl) {

@@ -71,7 +71,7 @@ export default function VisionInputComponent({ onResult }: VisionInputComponentP
     } catch (error) {
       console.warn("オンライン保存エラーのためオフライン保存に切り替えます", error);
       try {
-        pendingSyncService.addPendingLog('vision', payload);
+        await pendingSyncService.addPendingLog('vision', payload);
         alert('目標を一時保存しました（オンライン復帰時に自動同期されます）。');
         setContent('');
         setTerm('');

@@ -161,3 +161,104 @@ def test_regular_user_cannot_call_guest_logout(client, session):
     )
     assert res.status_code == 403
     assert session.get(User, regular_user.id) is not None
+
+
+def test_vision_target_date_and_hub_history_endpoints(client, session):
+    guest_res = client.post("/api/v1/auth/guest")
+    assert guest_res.status_code == 200
+    token = guest_res.json()["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+
+    # 1. Vision保存 -> summary に target_date と remaining_days が反映されること
+    v_res = client.post(
+        "/api/v1/vision",
+        headers=headers,
+        json={
+            "content": "AWS認定資格の取得",
+            "term": "medium",
+            "desireLevel": 5,
+            "startDate": "2026-12-01T00:00:00.000Z",
+            "targetDate": "2027-06-30T00:00:00.000Z",
+        },
+    )
+    assert v_res.status_code == 200
+
+    sum_res = client.get("/api/v1/summary", headers=headers)
+    assert sum_res.status_code == 200
+    sum_data = sum_res.json()["data"]
+    assert sum_data["latest_vision"] is not None
+    assert sum_data["latest_vision"]["target_date"].startswith("2027-06-30")
+    assert sum_data["remaining_days"] is not None and sum_data["remaining_days"] > 0
+
+    # 2. 家計簿 取引・固定費・日次資産ログの保存と履歴取得
+    tx_res = client.post(
+        "/api/v1/kakeibo/transaction",
+        headers=headers,
+        json={"amount": 1500, "category": "食費", "note": "ランチ", "isFixedCost": False},
+    )
+    assert tx_res.status_code == 201
+    txs_get = client.get("/api/v1/kakeibo/transactions", headers=headers)
+    assert txs_get.status_code == 200
+    assert len(txs_get.json()["data"]) == 1
+    assert txs_get.json()["data"][0]["amount"] == 1500
+
+    fin_get = client.get("/api/v1/kakeibo/finance/history", headers=headers)
+    assert fin_get.status_code == 200
+    assert len(fin_get.json()["data"]) == 1
+    assert fin_get.json()["data"][0]["noise_expense"] == 1500
+
+    fc_res = client.post(
+        "/api/v1/kakeibo/fixed-cost",
+        headers=headers,
+        json={"amount": 50000, "category": "固定費", "note": "家賃", "day_of_month": 25},
+    )
+    assert fc_res.status_code == 201
+    fc_get = client.get("/api/v1/kakeibo/fixed-costs", headers=headers)
+    assert fc_get.status_code == 200
+    assert len(fc_get.json()["data"]) == 1
+
+    # 3. 学習・PDCA の保存と履歴・XP・ポモドーロ集計取得
+    pdca_res = client.post(
+        "/api/v1/pdca",
+        headers=headers,
+        json={
+            "date": "2026-12-06",
+            "plan_task": "FastAPIテスト作成",
+            "pomodoro_count": 2,
+            "learned_check": "HubとSpokeの差分確認",
+            "next_action": "デプロイ確認",
+            "is_success": True,
+        },
+    )
+    assert pdca_res.status_code == 201
+    pdca_get = client.get("/api/v1/pdca/history", headers=headers)
+    assert pdca_get.status_code == 200
+    assert len(pdca_get.json()["data"]) == 1
+    assert pdca_get.json()["data"][0]["plan_task"] == "FastAPIテスト作成"
+
+    pomo_get = client.get("/api/v1/pdca/total-pomodoros", headers=headers)
+    assert pomo_get.status_code == 200
+    assert pomo_get.json()["total"] == 2
+
+    xp_get = client.get("/api/v1/self-investment/xp", headers=headers)
+    assert xp_get.status_code == 200
+    assert xp_get.json()["success"] is True
+
+    # 4. 健康管理ライフログの保存と履歴取得
+    st_res = client.post(
+        "/api/v1/status",
+        headers=headers,
+        json={
+            "date": "2026-12-06",
+            "sleep_hours": 7.5,
+            "water_intake": 2.2,
+            "exercise_minutes": 30,
+            "meal_quality": "clean",
+            "daily_image": None,
+        },
+    )
+    assert st_res.status_code == 201
+    st_get = client.get("/api/v1/status/history", headers=headers)
+    assert st_get.status_code == 200
+    assert len(st_get.json()["data"]) == 1
+    assert st_get.json()["data"][0]["sleep_hours"] == 7.5

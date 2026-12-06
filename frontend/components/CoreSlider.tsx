@@ -13,8 +13,9 @@ export default function CoreSlider({ summaryData }: CoreSliderProps) {
   const theoretical = actual <= 0 ? 0 : (summaryData?.theoretical_progress ?? 0);
   const delta = actual <= 0 ? 0 : (summaryData?.delta ?? 0);
 
+  const visionTargetDate = summaryData?.latest_vision?.target_date || summaryData?.latest_vision?.targetDate;
   const hasVisionTarget = Boolean(
-    summaryData?.latest_vision?.target_date &&
+    visionTargetDate &&
     summaryData?.remaining_days !== undefined &&
     summaryData?.remaining_days !== null
   );
@@ -34,9 +35,9 @@ export default function CoreSlider({ summaryData }: CoreSliderProps) {
               ? `【目標】${summaryData.latest_vision.content}`
               : "目標を入力すると日々の進捗が自動計算されます。"}
           </p>
-          {summaryData?.latest_vision?.target_date && (
+          {visionTargetDate && (
             <p className="text-[10px] text-[#9ca3af] font-mono">
-              目標達成予定日: {new Date(summaryData.latest_vision.target_date).toLocaleDateString('sv-SE').replace(/-/g, '.')}
+              目標達成予定日: {new Date(visionTargetDate).toLocaleDateString('sv-SE').replace(/-/g, '.')}
             </p>
           )}
         </div>

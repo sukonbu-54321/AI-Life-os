@@ -89,11 +89,11 @@ export default function AIChat({
     setIsModalOpen(true);
   };
 
-  const handleSaveDocument = () => {
+  const handleSaveDocument = async () => {
     if (!docContent.trim()) return;
 
     try {
-      pendingSyncService.addPendingLog('insight', {
+      await pendingSyncService.addPendingLog('insight', {
         category: docCategory,
         content: docContent
       });

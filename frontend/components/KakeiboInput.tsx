@@ -33,7 +33,7 @@ export default function KakeiboInput({
     setNoiseExpense(prev => prev + value);
   };
 
-  const handleSaveFinance = () => {
+  const handleSaveFinance = async () => {
     const payload = {
       date: new Date().toISOString().split('T')[0],
       noise_expense: noiseExpense,
@@ -42,13 +42,13 @@ export default function KakeiboInput({
       power_memo: powerMemo.trim() || null
     };
 
-    pendingSyncService.addPendingLog('finance', payload);
+    await pendingSyncService.addPendingLog('finance', payload);
     alert("お金の5つの力ログを一時保存しました。\n同期時にDBに保存されます。");
     
     if (onResult) onResult();
   };
 
-  const handleSaveTransaction = () => {
+  const handleSaveTransaction = async () => {
     const numAmount = Number(amount);
     if (!amount || isNaN(numAmount) || numAmount <= 0) {
       alert('正しい金額を入力してください！');
@@ -62,7 +62,7 @@ export default function KakeiboInput({
       isFixedCost: isFixedCost
     };
 
-    pendingSyncService.addPendingLog('kakeibo', payload);
+    await pendingSyncService.addPendingLog('kakeibo', payload);
     alert('支出トランザクションを一時保存しました（PostgreSQL保存時に当日の5つの力ログとも自動連携されます）。');
     
     setAmount('');

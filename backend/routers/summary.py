@@ -3,15 +3,25 @@ from sqlmodel import Session, select, func
 from database import get_session
 from models import (
     Vision, KakeiboBudget, KakeiboTransaction, 
-    ThoughtsLog, StudyPDCALog, FiveAssetsLog, LifeStatusLog
+    ThoughtsLog, StudyPDCALog, FiveAssetsLog, LifeStatusLog,
+    CalendarEvent, Routine
 )
 from datetime import datetime, timedelta, date
 from typing import Optional
 from services.ai_service import ask_strategy_ai
+from services.algorithm_engine import (
+    sliding_window_max_window_sum,
+    weighted_interval_scheduling_dp,
+    bfs_causal_impact,
+    dijkstra_optimal_action_path,
+)
 from dependencies import get_current_user_id, get_current_username
 import calendar
 import httpx
 import asyncio
+import socket
+import time
+from urllib.parse import urlparse
 
 router = APIRouter()
 
@@ -25,10 +35,36 @@ STUDY_API_URL = os.getenv("STUDY_API_URL", "http://127.0.0.1:8004")
 KAKEIBO_API_URL = os.getenv("KAKEIBO_API_URL", "http://127.0.0.1:8005")
 HEALTH_API_URL = os.getenv("HEALTH_API_URL", "http://127.0.0.1:8006")
 
+# ローカルSpokeポートの到達可否キャッシュ (TTL: 30秒) — 単一Hub構成時の6〜8秒リトライ待機を完全解消
+_PORT_REACHABLE_CACHE: dict[tuple[str, int], tuple[bool, float]] = {}
+_PORT_CACHE_TTL_SEC = 30.0
+
+def is_local_spoke_reachable(url: str) -> bool:
+    parsed = urlparse(url)
+    host = parsed.hostname or "127.0.0.1"
+    if host not in ("127.0.0.1", "localhost"):
+        return True
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    key = ("127.0.0.1", port)
+    now_ts = time.monotonic()
+    cached = _PORT_REACHABLE_CACHE.get(key)
+    if cached and (now_ts - cached[1]) < _PORT_CACHE_TTL_SEC:
+        return cached[0]
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.settimeout(0.05)
+            reachable = s.connect_ex(key) == 0
+    except Exception:
+        reachable = False
+    _PORT_REACHABLE_CACHE[key] = (reachable, now_ts)
+    return reachable
+
 async def get_with_retry(client: httpx.AsyncClient, url: str, timeout: float = TIMEOUT) -> httpx.Response:
-    # AWS Lambda 単一関数稼働時は 127.0.0.1 の各Spokeポートへの不要なリトライ待機をスキップし即座にDBフォールバックへ移行
+    # AWS Lambda 単一関数稼働時、またはローカル単一Hub構成でSpokeポート未起動時は即座にDBフォールバックへ移行
     if os.getenv("AWS_LAMBDA_FUNCTION_NAME") and "127.0.0.1" in url:
         raise RuntimeError("Skip localhost spoke HTTP call on AWS Lambda")
+    if not is_local_spoke_reachable(url):
+        raise RuntimeError(f"Skip unreachable local spoke: {url}")
 
     max_retries = int(os.getenv("API_MAX_RETRIES", "3"))
     retry_delay = float(os.getenv("API_RETRY_DELAY", "0.5"))
@@ -171,7 +207,7 @@ async def fetch_recent_finance(client: httpx.AsyncClient, days: int = 3) -> list
         print(f"Spoke Kakeibo Recent Finance Error: {e}")
     return []
 
-async def fetch_kakeibo_summary(client: httpx.AsyncClient, base_defense_balance: int = 0) -> dict:
+async def fetch_kakeibo_summary(client: httpx.AsyncClient, base_defense_balance: int = 0) -> Optional[dict]:
     try:
         url = f"{KAKEIBO_API_URL}/api/v1/kakeibo/summary?base_defense_balance={base_defense_balance}"
         res = await get_with_retry(client, url, timeout=TIMEOUT)
@@ -180,14 +216,7 @@ async def fetch_kakeibo_summary(client: httpx.AsyncClient, base_defense_balance:
             return res_data.get("data", {})
     except Exception as e:
         print(f"Spoke Kakeibo Summary Fetch Error: {e}")
-    return {
-        "monthly_budget": 0,
-        "total_spent": 0,
-        "remaining_budget": 0,
-        "status": "未設定",
-        "free_defense_balance": base_defense_balance,
-        "survival_runway": 0.0
-    }
+    return None
 
 async def fetch_routines(client: httpx.AsyncClient) -> list:
     try:
@@ -244,8 +273,8 @@ async def get_dashboard_summary(
         has_vision_window = latest_vision is not None
     else:  # "all" もしくはデフォルト
         if latest_vision and latest_vision.start_date and latest_vision.target_date:
-            start_dt = latest_vision.start_date
-            end_dt = latest_vision.target_date
+            start_dt = latest_vision.start_date.replace(tzinfo=None)
+            end_dt = latest_vision.target_date.replace(tzinfo=None)
             has_vision_window = True
         else:
             # 目標未設定時はダミー期日を使わず、当月ウィンドウをクエリ範囲とし理論進捗は 0.0%
@@ -268,7 +297,8 @@ async def get_dashboard_summary(
 
     # 目標期日（Vision）に対する正確な残日数カウントダウン計算（未設定時は None）
     if latest_vision and latest_vision.target_date:
-        diff_sec = (latest_vision.target_date - now).total_seconds()
+        target_naive = latest_vision.target_date.replace(tzinfo=None)
+        diff_sec = (target_naive - now).total_seconds()
         remaining_days = max(0, int(diff_sec // 86400) if diff_sec >= 0 else 0)
     else:
         remaining_days = None
@@ -304,6 +334,134 @@ async def get_dashboard_summary(
             kakeibo_summary,
             routines
         ) = await asyncio.gather(*tasks)
+
+    # スポークから取得できなかった各データのローカルDBフォールバック (単一Hub構成 / AWS Lambda対応)
+    three_days_ago = (now - timedelta(days=3)).date()
+
+    if latest_health is None:
+        try:
+            h_row = session.exec(
+                select(LifeStatusLog)
+                .where(LifeStatusLog.user_id == user_id)
+                .order_by(LifeStatusLog.date.desc())
+            ).first()
+            if h_row:
+                latest_health = {
+                    "id": h_row.id,
+                    "user_id": h_row.user_id,
+                    "date": h_row.date.isoformat(),
+                    "sleep_hours": h_row.sleep_hours,
+                    "water_intake": h_row.water_intake,
+                    "exercise_minutes": h_row.exercise_minutes,
+                    "meal_quality": h_row.meal_quality,
+                    "has_image": h_row.daily_image is not None,
+                }
+        except Exception:
+            pass
+
+    if latest_pdca is None:
+        try:
+            p_row = session.exec(
+                select(StudyPDCALog)
+                .where(StudyPDCALog.user_id == user_id)
+                .order_by(StudyPDCALog.date.desc())
+            ).first()
+            if p_row:
+                latest_pdca = p_row.model_dump()
+        except Exception:
+            pass
+
+    if total_pomodoros == 0:
+        try:
+            local_pomos = session.exec(
+                select(func.sum(StudyPDCALog.pomodoro_count)).where(
+                    StudyPDCALog.user_id == user_id,
+                    StudyPDCALog.date >= start_dt.date(),
+                )
+            ).one()
+            if local_pomos:
+                total_pomodoros = local_pomos
+        except Exception:
+            pass
+
+    if latest_insight is None:
+        try:
+            i_row = session.exec(
+                select(ThoughtsLog)
+                .where(ThoughtsLog.user_id == user_id, ThoughtsLog.category == "insight")
+                .order_by(ThoughtsLog.created_at.desc())
+            ).first()
+            if i_row:
+                latest_insight = i_row.model_dump()
+        except Exception:
+            pass
+
+    if not recent_thoughts:
+        try:
+            t_rows = session.exec(
+                select(ThoughtsLog).where(
+                    ThoughtsLog.user_id == user_id,
+                    ThoughtsLog.date >= three_days_ago,
+                )
+            ).all()
+            recent_thoughts = [t.model_dump() for t in t_rows]
+        except Exception:
+            pass
+
+    if latest_finance is None:
+        try:
+            f_row = session.exec(
+                select(FiveAssetsLog)
+                .where(FiveAssetsLog.user_id == user_id)
+                .order_by(FiveAssetsLog.date.desc())
+            ).first()
+            if f_row:
+                latest_finance = f_row.model_dump()
+        except Exception:
+            pass
+
+    if not recent_finances:
+        try:
+            f_rows = session.exec(
+                select(FiveAssetsLog).where(
+                    FiveAssetsLog.user_id == user_id,
+                    FiveAssetsLog.date >= three_days_ago,
+                )
+            ).all()
+            recent_finances = [f.model_dump() for f in f_rows]
+        except Exception:
+            pass
+
+    if not calendar_events:
+        try:
+            e_rows = session.exec(
+                select(CalendarEvent).where(
+                    CalendarEvent.user_id == user_id,
+                    CalendarEvent.start_time >= start_dt,
+                    CalendarEvent.start_time <= end_dt,
+                )
+            ).all()
+            calendar_events = [
+                {
+                    "id": e.id,
+                    "title": e.title,
+                    "start_time": e.start_time.isoformat() if e.start_time else "",
+                    "end_time": e.end_time.isoformat() if e.end_time else "",
+                    "is_completed": e.is_completed,
+                }
+                for e in e_rows
+            ]
+        except Exception:
+            pass
+
+    if not routines:
+        try:
+            r_rows = session.exec(
+                select(Routine).where(Routine.user_id == user_id)
+            ).all()
+            routines = [r.model_dump() for r in r_rows]
+        except Exception:
+            pass
 
     # 家計簿サマリーがspokeから取得できなかった場合のローカルDB直接集計フォールバック
     if not kakeibo_summary or kakeibo_summary.get("status") in ["取得失敗", None]:
@@ -400,9 +558,18 @@ async def get_dashboard_summary(
             meal_quality == "clean"
         )
 
-    # 5. 5つの力・防衛認知デバッグアラートの相関チェック
+    # 5. 5つの力・防衛認知デバッグアラートの相関チェック（尺取り法 O(N) による3日間スライディングウィンドウ集計）
     debug_alert = None
-    recent_noise_sum = sum(f.get("noise_expense", 0) for f in recent_finances)
+    dated_noise: list[tuple[date, int]] = []
+    for f in recent_finances:
+        f_date_raw = f.get("date")
+        try:
+            f_date = f_date_raw if isinstance(f_date_raw, date) else date.fromisoformat(str(f_date_raw).split("T")[0])
+            dated_noise.append((f_date, int(f.get("noise_expense", 0) or 0)))
+        except (ValueError, TypeError):
+            pass
+    dated_noise.sort(key=lambda x: x[0])
+    recent_noise_sum, _, _ = sliding_window_max_window_sum(dated_noise, window_days=3)
 
     if recent_noise_sum >= 2000:
         stress_keywords = ["焦", "不安", "ストレス", "他人", "比較", "疲", "しんどい", "眠れない"]
@@ -412,6 +579,29 @@ async def get_dashboard_summary(
         if has_stress_log:
             debug_alert = f"{username}さん、お金を『貯める力』にバグが発生中だよ。睡眠不足から脳内ノイズにジャックされてノイズ食や無駄遣いが増えている形跡があるから、今日はペースを一度緩めて早く寝よう！"
 
+    # 5.5 計算量最適化エンジン（DP / BFS / ダイクストラ）による行動最適化解析
+    dp_intervals = []
+    for ev in calendar_events:
+        try:
+            s_ts = datetime.fromisoformat(str(ev.get("start_time", "")).replace("Z", "+00:00")).timestamp()
+            e_ts = datetime.fromisoformat(str(ev.get("end_time", "")).replace("Z", "+00:00")).timestamp()
+            if e_ts > s_ts:
+                weight = 2.0 if ev.get("is_completed") else 1.0
+                dp_intervals.append((s_ts, e_ts, weight, str(ev.get("title", "タスク"))))
+        except Exception:
+            pass
+    optimal_schedule_score, optimal_schedule_titles = weighted_interval_scheduling_dp(dp_intervals)
+
+    bfs_bottleneck = "sleep_deficit" if not brain_buff else ("noise_expense" if recent_noise_sum >= 2000 else "progress_delay")
+    causal_impact_hops = bfs_causal_impact(bfs_bottleneck)
+
+    dijkstra_plan = dijkstra_optimal_action_path(
+        brain_buff=brain_buff,
+        kakeibo_status=kakeibo_summary.get("status", "未設定"),
+        completed_tasks=completed_tasks,
+        total_pomodoros=total_pomodoros,
+    )
+
     # 6. AIへのコンテキスト文字列の生成
     context = f"""
     - 健康睡眠時間: {latest_health.get('sleep_hours') if latest_health else "未入力"}
@@ -420,10 +610,32 @@ async def get_dashboard_summary(
     - 直近のPDCA課題: {latest_pdca.get('plan_task') if latest_pdca else "なし"} (ポモドーロ: {latest_pdca.get('pomodoro_count', 0) if latest_pdca else 0}回)
     - 直近の気づき: {latest_insight.get('content') if latest_insight else "なし"}
     - 完了タスク: {latest_event_title}
+    - 最適アクション経路(Dijkstra): {dijkstra_plan.get('next_recommended_action')}
     """
     past_learning = latest_insight.get('content') if latest_insight else "特になし"
 
     ai_mission = await ask_strategy_ai(context, delta, past_learning, username)
+
+    serialized_vision = None
+    if latest_vision:
+        start_iso = latest_vision.start_date.isoformat() if latest_vision.start_date else None
+        target_iso = latest_vision.target_date.isoformat() if latest_vision.target_date else None
+        recorded_iso = latest_vision.recorded_at.isoformat() if latest_vision.recorded_at else None
+        serialized_vision = {
+            "id": latest_vision.id,
+            "user_id": latest_vision.user_id,
+            "content": latest_vision.content,
+            "term": latest_vision.term,
+            "desire_level": latest_vision.desire_level,
+            "desireLevel": latest_vision.desire_level,
+            "start_date": start_iso,
+            "startDate": start_iso,
+            "target_date": target_iso,
+            "targetDate": target_iso,
+            "is_active": latest_vision.is_active,
+            "isActive": latest_vision.is_active,
+            "recorded_at": recorded_iso,
+        }
 
     return {
         "success": True,
@@ -431,7 +643,7 @@ async def get_dashboard_summary(
             "username": username,
             "the_one_thing": ai_mission,
             "latest_health": latest_health,
-            "latest_vision": latest_vision,
+            "latest_vision": serialized_vision,
             "latest_insight": latest_insight,
             "kakeibo_summary": kakeibo_summary,
             "progress": round(actual_progress, 4),
@@ -439,7 +651,15 @@ async def get_dashboard_summary(
             "remaining_days": remaining_days,
             "delta": round(delta, 4),
             "brain_buff": brain_buff,
-            "debug_alert": debug_alert
+            "debug_alert": debug_alert,
+            "optimization": {
+                "sliding_window_3d_noise": recent_noise_sum,
+                "dp_optimal_schedule_score": optimal_schedule_score,
+                "dp_optimal_schedule_titles": optimal_schedule_titles,
+                "bfs_bottleneck": bfs_bottleneck,
+                "bfs_causal_hops": causal_impact_hops,
+                "dijkstra_plan": dijkstra_plan,
+            },
         }
     }
 

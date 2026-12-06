@@ -257,7 +257,7 @@ export default function Home() {
                 progress={summary?.progress ?? 0}
                 notToDoList={[]}
                 timeColorClass={getHUDColorClass()}
-                targetDate={summary?.latest_vision?.target_date}
+                targetDate={summary?.latest_vision?.target_date || summary?.latest_vision?.targetDate}
               />
             </div>
 

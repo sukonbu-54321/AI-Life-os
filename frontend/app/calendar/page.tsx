@@ -5,6 +5,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { calendarService, CalendarEvent, Routine } from "@/services/calendar_post";
 import { postVisionData } from "@/services/vision_post";
 import SpokeNav, { useLifeOsTheme } from "@/components/SpokeNav";
+import { binarySearchByDateKey, DateIndexedItem } from "@/utils/algorithms";
 
 export default function CalendarPage() {
   const [theme, setTheme] = useLifeOsTheme();
@@ -161,14 +162,40 @@ export default function CalendarPage() {
     return weeks;
   }, [selectedDate]);
 
-  const getFilteredItems = useCallback((dateStr: string) => {
-    return events.filter(item => {
-      const itemDate = new Date(item.start_time).toLocaleDateString("sv-SE");
-      if (item.repeat === "daily") return true;
-      if (item.repeat === "weekly") return new Date(item.start_time).getDay() === new Date(dateStr).getDay();
-      return itemDate === dateStr;
-    });
+  // イベントを1回だけ前処理: 単発イベントは日付昇順ソート(二分探索 O(log N + K))、毎週は曜日別ハッシュ(O(1))
+  const indexedEvents = useMemo(() => {
+    const daily: CalendarEvent[] = [];
+    const weeklyByDay = new Map<number, CalendarEvent[]>();
+    const singles: DateIndexedItem<CalendarEvent>[] = [];
+
+    for (const item of events) {
+      if (item.repeat === "daily") {
+        daily.push(item);
+      } else if (item.repeat === "weekly") {
+        const dow = new Date(item.start_time).getDay();
+        const bucket = weeklyByDay.get(dow);
+        if (bucket) bucket.push(item);
+        else weeklyByDay.set(dow, [item]);
+      } else {
+        singles.push({
+          dateKey: new Date(item.start_time).toLocaleDateString("sv-SE"),
+          item,
+        });
+      }
+    }
+    singles.sort((a, b) => (a.dateKey < b.dateKey ? -1 : a.dateKey > b.dateKey ? 1 : 0));
+    return { daily, weeklyByDay, singles };
   }, [events]);
+
+  const getFilteredItems = useCallback((dateStr: string) => {
+    const dow = new Date(dateStr).getDay();
+    const weekly = indexedEvents.weeklyByDay.get(dow) ?? [];
+    const matchedSingles = binarySearchByDateKey(indexedEvents.singles, dateStr);
+    if (indexedEvents.daily.length === 0 && weekly.length === 0) {
+      return matchedSingles;
+    }
+    return [...indexedEvents.daily, ...weekly, ...matchedSingles];
+  }, [indexedEvents]);
 
   // 目標保存処理
   const handleSaveGoal = async () => {

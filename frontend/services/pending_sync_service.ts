@@ -81,9 +81,6 @@ export const pendingSyncService = {
       });
 
       window.dispatchEvent(new Event('pending-logs-updated'));
-      
-      // 非機能要件: データ追加時に自動同期トリガーを起動し、即座の反映を試みる
-      this.triggerAutoSync();
     } catch (e) {
       console.error('Failed to add pending log to IndexedDB', e);
     }
