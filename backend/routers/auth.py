@@ -14,7 +14,7 @@ from models import (
     KakeiboTransaction, KakeiboFixedCost, KakeiboBudget,
     ThoughtMessage, ThoughtsLog, StudyPDCALog, FiveAssetsLog, LifeStatusLog,
 )
-from utils.auth_helper import hash_password, verify_password, create_jwt_token
+from utils.auth_helper import hash_password, verify_password, needs_rehash, create_jwt_token
 from pydantic import BaseModel
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -131,6 +131,16 @@ async def login_user(data: LoginRequest, session: Session = Depends(get_session)
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="ユーザー名またはパスワードが正しくありません。"
         )
+
+    # 旧反復回数のハッシュでログインした場合は、現行の推奨反復回数（600,000回）へ透過的に再ハッシュ
+    if needs_rehash(user.hashed_password):
+        try:
+            user.hashed_password = hash_password(data.password)
+            session.add(user)
+            session.commit()
+        except Exception as e:
+            session.rollback()
+            print(f"Password rehash skipped due to error: {e}")
 
     # JWTアクセストークンの生成 (ペイロードにユーザー名・ユーザーID・ゲストフラグを含める)
     token = create_jwt_token({

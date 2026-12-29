@@ -17,16 +17,30 @@ if not SECRET_KEY:
     # ローカル開発環境で未設定の場合のみ、プロセス起動ごとに安全な乱数を動的生成（ハードコード廃止）
     SECRET_KEY = secrets.token_urlsafe(32)
 
+PBKDF2_ITERATIONS = 600000
+
+
 # --- パスワードハッシュ化 (PBKDF2-HMAC-SHA256: 依存関係ゼロの安全なハッシュ) ---
 def hash_password(password: str) -> str:
     # ランダムなソルトの生成 (16バイト)
     salt = os.urandom(16)
-    # ハッシュ化の実行 (繰り返し回数: 100,000回)
-    pwd_hash = hashlib.pbkdf2_hmac('sha256', password.encode('utf-8'), salt, 100000)
+    # ハッシュ化の実行 (繰り返し回数: 600,000回 - OWASP推奨基準)
+    pwd_hash = hashlib.pbkdf2_hmac('sha256', password.encode('utf-8'), salt, PBKDF2_ITERATIONS)
     # ソルトとハッシュをbase64エンコードして保存用に結合
     salt_b64 = base64.b64encode(salt).decode('utf-8')
     hash_b64 = base64.b64encode(pwd_hash).decode('utf-8')
-    return f"pbkdf2_sha256$100000${salt_b64}${hash_b64}"
+    return f"pbkdf2_sha256${PBKDF2_ITERATIONS}${salt_b64}${hash_b64}"
+
+
+def needs_rehash(hashed_value: str) -> bool:
+    """保存済みハッシュの反復回数が現在の推奨値未満の場合に True を返す"""
+    try:
+        parts = hashed_value.split('$')
+        if len(parts) != 4 or parts[0] != 'pbkdf2_sha256':
+            return True
+        return int(parts[1]) < PBKDF2_ITERATIONS
+    except Exception:
+        return True
 
 def verify_password(password: str, hashed_value: str) -> bool:
     try:

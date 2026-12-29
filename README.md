@@ -89,11 +89,7 @@ flowchart TB
 
     subgraph Compute["⚡ AWS Compute & Hosting"]
         FE_Host["Frontend Hosting<br/>(Next.js App)"]
-        Lambda["AWS Lambda Function URLs<br/>(FastAPI + Mangum ASGI Adapter)<br/>BFF Hub"]
-    end
-
-    subgraph Secrets["🔒 Security (AWS)"]
-        SSM["AWS Systems Manager<br/>(Parameter Store / KMS暗号化)<br/>DB_URL / JWT_SECRET / API_KEY"]
+        Lambda["AWS Lambda Function URLs<br/>(FastAPI + Mangum ASGI Adapter)<br/>BFF Hub (暗号化環境変数で設定注入)"]
     end
 
     subgraph ExternalData["🗄️ External Data"]
@@ -108,7 +104,6 @@ flowchart TB
     Browser -->|"HTTPS (TLS 1.3)"| CF
     CF -->|"/* (UI)"| FE_Host
     CF -->|"/api/v1/*"| Lambda
-    Lambda -->|"起動時にシークレット取得"| SSM
     Lambda -->|"SSL/TLS + pool_pre_ping"| DB
     Lambda -->|"HTTPS (x-goog-api-key)"| Gemini
 
@@ -159,9 +154,9 @@ flowchart LR
 
 **検証した内容**
 
-* **ネットワーク**: 2 つの AZ に、パブリック 2・プライベート（App）2・プライベート（DB）2 のサブネットを配置。S3 ゲートウェイエンドポイント、インターネットゲートウェイ、ルートテーブルを構成。プライベートサブネットの Fargate が ECR・CloudWatch Logs へ。接続するための外向き通信には、NAT ゲートウェイ（1 AZ）を使用。
+* **ネットワーク**: 2 つの AZ に、パブリック 2・プライベート（App）2・プライベート（DB）2 のサブネットを配置。S3 ゲートウェイエンドポイント、インターネットゲートウェイ、ルートテーブルを構成。プライベートサブネットの Fargate が ECR・CloudWatch Logs へ接続するための外向き通信には、NAT ゲートウェイ（1 AZ）を使用。
 * **セキュリティ**: ALB → App → DB の順に通信元を限定する 3 段階のセキュリティグループ（HTTP 80 → 8000 → 5432）。踏み台 EC2 は SSH（22 番）を閉じ、SSM セッションマネージャーのポートフォワーディングでプライベートな RDS に接続。
-* **データベース**: プライベートサブネットに RDS for PostgreSQL（db.t4g.micro、シングル AZ 構成）を作成し、SSM トンネル経由で Alembic により初期マイグレーションを実行。DB サブネットグループは 2 つの AZ にまたがる設定とし、検証フェーズのコストを抑えるためスタンバイ（Multi-AZ 配置）は使用しませんでした。
+* **データベース**: プライベートサブネットに RDS for PostgreSQL（db.t4g.micro、シングル AZ 構成）を作成し、SSM トンネル経由で Alembic により初期マイグレーションを実行。DB サブネットグループは 2 つの AZ にまたがる設定とし、検証フェーズのコストを抑えるためスタンバイ（Multi-AZ 配置）は使用しませんでした（※現行の本番・ローカル構成では `SQLModel.metadata.create_all` と `backend/database.py` 内の独自マイグレーション処理でスキーマを管理しています）。
 * **コンテナ**: FastAPI の Docker イメージを ECR へ push。ECS（Fargate）のタスクをプライベートサブネットで起動し、ALB 経由でヘルスチェックの応答を確認。起動エラーは CloudWatch Logs から原因を特定して修正。
 
 **撤去とサーバーレスへの移行**
@@ -189,7 +184,7 @@ ECS（Fargate）での検証中に発生した障害と、原因を特定して�
 * **学び**:
 * 異常終了したタスクは、「停止理由 → CloudWatch Logs のスタックトレース → 設定のリビジョン」の順に追う。
 * ECS ではタスク定義を直しても、サービス側を新リビジョンへ更新しないと反映されない。
-* 検証時は DB 接続文字列を環境変数でタスク定義に渡していたが、認証情報を含むため、ECS の `secrets` で SSM Parameter Store や Secrets Manager を参照する形が望ましい。現行の Lambda 構成では、シークレットを SSM Parameter Store で管理している。
+* 検証時は DB 接続文字列を環境変数でタスク定義に渡していたが、認証情報を含むため、ECS の `secrets` で SSM Parameter Store や Secrets Manager を参照する形が望ましい。現行の Lambda 構成では、個人開発の初期運用としてシンプルに Lambda の暗号化環境変数でシークレットを管理しており、今後複数環境（検証／本番）の分離やローテーションが必要になった段階で SSM Parameter Store へ移行する設計としている。
 
 
 
@@ -201,9 +196,9 @@ ECS（Fargate）での検証中に発生した障害と、原因を特定して�
 
 ### 🛡️ ① セキュリティ（Security）
 
-**厳格な JWT 認可制御とゼロトラスト DI（Dependency Injection）**
+**厳格な JWT 認可制御と Fail-Closed な DI（Dependency Injection）**
 
-* パスワード保存には、外部ライブラリに依存せず標準の `hashlib.pbkdf2_hmac`（SHA-256 / 100,000 回イテレーション + 16 バイトの暗号論的疑似乱数ソルト）を採用しています。認証検証にはタイミング攻撃を防ぐため `hmac.compare_digest` を使用しています（`backend/utils/auth_helper.py`）。
+* パスワード保存には、外部ライブラリに依存せず標準の `hashlib.pbkdf2_hmac`（SHA-256 / 600,000 回イテレーション（OWASP 推奨基準） + 16 バイトの暗号論的疑似乱数ソルト）を採用しています。認証検証にはタイミング攻撃を防ぐため `hmac.compare_digest` を使用しています（`backend/utils/auth_helper.py`）。
 * 各エンドポイントの DI（`backend/dependencies.py`）では、トークン未指定・改ざん・有効期限切れの場合に暗黙の認証フォールバックを一切行わず、即座に `401 Unauthorized` を返します。フロントエンド側でも `401` 応答を検知すると期限切れトークンを自動クリアしてログイン画面へ安全に復帰します。
 * ゲストログイン（`POST /api/v1/auth/guest`）では、セッションごとに独立した一時ゲストユーザー（`guest_<uuid>` / `is_guest=True`）を発行し、通常ユーザーのデータと完全に分離しています。ログアウト時には `POST /api/v1/auth/guest/logout` により該当ゲストに紐づく全テーブルのレコードと一時ユーザー本体を DB から自動消去します（タブ閉じ等で残存した 24 時間超のゲストデータも自動クリーンアップ、通常ユーザーからの誤呼び出しは `403 Forbidden` で保護）。なお、環境変数 `DISABLE_GUEST_LOGIN=true` でゲストログイン自体を無効化することも可能です。
 
@@ -211,7 +206,7 @@ ECS（Fargate）での検証中に発生した障害と、原因を特定して�
 
 * ソースコードや `docker-compose.yml` へのシークレット・固有ドメインのハードコードを排除しています。
 * `JWT_SECRET_KEY` が環境変数に設定されていない場合、本番環境ではアプリケーション起動時に `RuntimeError` を送出して Fail-Fast（即停止）し、設定漏れによる脆弱な状態での稼働を防ぎます。
-* 本番環境では AWS Systems Manager（SSM）Parameter Store（SecureString / KMS 暗号化）でシークレットを一元管理し、デプロイ環境へ安全に注入する設計としています。
+* 本番環境では AWS Lambda の暗号化環境変数を通じてシークレットを注入し、コードと設定を分離しています（複数環境への拡張時は SSM Parameter Store への移行を想定）。
 
 **外部 API 通信の保護（ヘッダー認証 & TLS 証明書検証の強制）**
 
@@ -232,13 +227,13 @@ ECS（Fargate）での検証中に発生した障害と、原因を特定して�
 
 **`asyncio.gather` による非同期並列処理と Graceful Degradation（段階的縮退運転）**
 
-* ダッシュボードのサマリー API（`GET /api/v1/summary`）では、5 つの Spoke サービスに対する計 10 個の取得タスクを、単一の `httpx.AsyncClient` セッション上で `asyncio.gather` により並列実行し、レイテンシを最小化しています。
-* 特定の Spoke サービスが停止していてもシステム全体をクラッシュさせず、ローカル DB の値または安全なデフォルト値へ自動でフォールバックします。
+* ローカル / Docker Compose 構成時、ダッシュボードのサマリー API（`GET /api/v1/summary`）では、5 つの Spoke サービスに対する計 10 個の取得タスクを、単一の `httpx.AsyncClient` セッション上で `asyncio.gather` により並列実行し、レイテンシを最小化しています。
+* 特定の Spoke サービスが停止していてもシステム全体をクラッシュさせず、ローカル DB の値または安全なデフォルト値へ自動でフォールバックします（※本番の AWS Lambda 単一関数構成では、Spoke への HTTP 呼び出しをスキップし、直接 PostgreSQL から集計する設計としています）。
 
 **ハイブリッド AI ルーティングと多段フォールバック**
 
-* 環境変数（`ENVIRONMENT` / `AI_PROVIDER`）に応じて、クラウドの Gemini API（複数モデルの自動ローテーション対応）とローカルの Ollama（Llama 3）を動的に切り替えます。
-* レート制限（HTTP 429）やオフライン環境で両方の AI プロバイダが応答しない場合でも、ユーザー入力をルールベースで解析するヒューリスティック応答エンジンへ最終フォールバックし、UX を損なわない設計としています。
+* 環境変数（`ENVIRONMENT` / `AI_PROVIDER`）に応じて、クラウドの Gemini API（複数モデルの自動ローテーション対応）とローカルの Ollama（Llama 3）を動的に切り替えます（※Ollama への切り替えはローカル開発環境のみ。本番の AWS Lambda 環境では Gemini 複数モデル → ルールベース応答へフォールバックします）。
+* レート制限（HTTP 429）や通信エラーで AI プロバイダが応答しない場合でも、ユーザー入力をルールベースで解析するヒューリスティック応答エンジンへ最終フォールバックし、UX を損なわない設計としています。
 
 **オフラインファーストなフロントエンド同期（IndexedDB）**
 
@@ -266,26 +261,10 @@ ECS（Fargate）での検証中に発生した障害と、原因を特定して�
 
 | レイヤー | 採用技術 | 選定理由とアーキテクチャ上のメリット |
 | --- | --- | --- |
-| バックエンド | Python 3.11+ / FastAPI / SQLModel | ・`async/await` による非同期 I/O をネイティブサポートしており、複数 Spoke への並列 HTTP リクエストや外部 LLM API 通信のスループットが高い。 |
-
-
-
-・Pydantic v2 による厳格な入力バリデーション（`@model_validator`）で、不正なデータを API 境界で確実に排除できる。 |
-| フロントエンド | Next.js（App Router） / TypeScript / Tailwind CSS | ・バックエンドの Pydantic スキーマと TypeScript の `interface` で型契約（Contract）を揃え、フロント〜バックエンド間の型安全性を確保。
-
-
-
-・IndexedDB を活用した Offline-First 設計により、モバイル環境や通信が不安定な状況でも記録を継続できる。 |
-| データベース | PostgreSQL 15 / SQLite（フォールバック） | ・Docker 環境では PostgreSQL 15 を使用。本番ではNeon PostgreSQL（マネージド）へ SSL 接続し、データを Lambda の外に永続化。トランザクション分離とデータ整合性に優れる。
-
-
-
-・`DATABASE_URL` の指定だけで接続先を切り替えられ、未設定時は SQLite に自動フォールバックするため、ローカルやテスト環境を手軽に構築できる。 |
-| インフラ / クラウド | AWS Lambda（Mangum） / CloudFront / SSM | ・ASGI アプリを Mangum でラップすることで、ローカルでは標準的な Docker / Uvicorn サーバーとして開発し、本番ではコード変更なしで AWS Lambda Function URLs 上にサーバーレスデプロイできる。
-
-
-
-・前段に CloudFront を置き、フロントエンドとバックエンド API を単一ドメインのパスルーティングで統合。常時稼働の ALB（Application Load Balancer）や NAT ゲートウェイの固定費を避け、「個人開発におけるほぼゼロコスト運用（無料枠・従量課金の最適化）」と「エンタープライズ水準のセキュリティ（HTTPS 終端・SSM によるシークレット管理）」を両立している。 |
+| バックエンド | Python 3.11+ / FastAPI / SQLModel | ・`async/await` による非同期 I/O をネイティブサポートしており、複数 Spoke への並列 HTTP リクエストや外部 LLM API 通信のスループットが高い。<br>・Pydantic v2 による厳格な入力バリデーション（`@model_validator`）で、不正なデータを API 境界で確実に排除できる。 |
+| フロントエンド | Next.js（App Router） / TypeScript / Tailwind CSS | ・バックエンドの Pydantic スキーマと TypeScript の `interface` で型契約（Contract）を揃え、フロント〜バックエンド間の型安全性を確保。<br>・IndexedDB を活用した Offline-First 設計により、モバイル環境や通信が不安定な状況でも記録を継続できる。 |
+| データベース | PostgreSQL 15 / SQLite（フォールバック） | ・Docker 環境では PostgreSQL 15 を使用。本番ではNeon PostgreSQL（マネージド）へ SSL 接続し、データを Lambda の外に永続化。トランザクション分離とデータ整合性に優れる。<br>・`DATABASE_URL` の指定だけで接続先を切り替えられ、未設定時は SQLite に自動フォールバックするため、ローカルやテスト環境を手軽に構築できる。 |
+| インフラ / クラウド | AWS Lambda（Mangum） / CloudFront | ・ASGI アプリを Mangum でラップすることで、ローカルでは標準的な Docker / Uvicorn サーバーとして開発し、本番ではコード変更なしで AWS Lambda Function URLs 上にサーバーレスデプロイできる。<br>・前段に CloudFront を置き、フロントエンドとバックエンド API を単一ドメインのパスルーティングで統合。常時稼働の ALB（Application Load Balancer）や NAT ゲートウェイの固定費を避け、「個人開発における低コスト運用（無料枠・従量課金の最適化）」と「堅牢なセキュリティ（HTTPS 終端・暗号化環境変数によるシークレット分離）」を両立している。 |
 
 ---
 
