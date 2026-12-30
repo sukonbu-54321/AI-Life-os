@@ -72,6 +72,15 @@ export async function postLifeStatusData(data: LifeStatusInput) {
   }
 }
 
+// <img src> や <a href> では認証ヘッダーを送れないため、トークン付きで取得して Blob を返す
+export async function fetchStatusImage(logId: number): Promise<Blob> {
+  const response = await fetch(`${apiBaseUrl}/api/v1/status/image/${logId}`, {
+    headers: getAuthHeaders(),
+  });
+  if (!response.ok) throw new Error(`APIエラー: ${response.status}`);
+  return await response.blob();
+}
+
 export async function fetchStatusHistory(limit = 50) {
   try {
     const response = await fetch(`${apiBaseUrl}/api/v1/status/history?limit=${limit}`,{

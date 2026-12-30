@@ -9,6 +9,7 @@ interface SyncControllerProps {
 
 export default function SyncController({ onSyncComplete }: SyncControllerProps) {
   const [pendingLogs, setPendingLogs] = useState<PendingLog[]>([]);
+  const [unownedCount, setUnownedCount] = useState<number>(0);
   const [syncing, setSyncing] = useState<boolean>(false);
   const [statusMessage, setStatusMessage] = useState<string>('');
 
@@ -19,6 +20,7 @@ export default function SyncController({ onSyncComplete }: SyncControllerProps) 
       if (active) {
         const logs = await pendingSyncService.getPendingLogs();
         setPendingLogs(logs);
+        setUnownedCount((await pendingSyncService.getUnownedLogs()).length);
       }
     };
 
@@ -68,6 +70,18 @@ export default function SyncController({ onSyncComplete }: SyncControllerProps) 
     if (confirm('ローカルに一時保存されているすべての未送信ログを消去しますか？（元に戻せません）')) {
       await pendingSyncService.clearPendingLogs();
       setStatusMessage('未送信ログを消去しました。');
+    }
+  };
+
+  const handleClaimUnowned = async () => {
+    if (confirm(`所有者不明の未送信ログ${unownedCount}件を、現在のアカウントの記録として引き継ぎますか？\n（この端末を他の人と共有している場合、他の人の記録が含まれる可能性があります）`)) {
+      await pendingSyncService.claimUnownedLogs();
+    }
+  };
+
+  const handleDiscardUnowned = async () => {
+    if (confirm(`所有者不明の未送信ログ${unownedCount}件を消去しますか？（元に戻せません）`)) {
+      await pendingSyncService.discardUnownedLogs();
     }
   };
 
@@ -154,6 +168,16 @@ export default function SyncController({ onSyncComplete }: SyncControllerProps) 
           );
         })}
       </div>
+
+      {unownedCount > 0 && (
+        <div className="mt-3 p-2 border border-amber-500/40 hud-chamfer-sm text-[10px] text-amber-300 flex flex-wrap items-center justify-between gap-2">
+          <span>所有者不明の未送信ログが{unownedCount}件あります（自動では同期されません）</span>
+          <span className="flex gap-3">
+            <button onClick={handleClaimUnowned} className="font-bold underline cursor-pointer">自分の記録として引き継ぐ</button>
+            <button onClick={handleDiscardUnowned} className="font-bold underline cursor-pointer">消去</button>
+          </span>
+        </div>
+      )}
 
       {statusMessage && (
         <div className="mt-3 text-[10px] text-center text-cyan-400 font-mono tracking-wider animate-pulse">

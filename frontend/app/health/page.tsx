@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { postHealthData, postLifeStatusData, fetchStatusHistory } from '../../services/health_post';
 import { compressImage } from '../../services/image_compress';
 import { validateHealthInput } from '../../services/health_validation';
+import { HealthImage, HealthImageLink } from '@/components/HealthImage';
 import SpokeNav, { useLifeOsTheme } from '@/components/SpokeNav';
 
 export default function HealthPage() {
@@ -413,14 +414,10 @@ export default function HealthPage() {
                             <span className="text-[10px] text-[#cbd5e1] flex items-center gap-1.5">
                               📸 食事記録画像あり
                             </span>
-                            <a
-                              href={`${process.env.NEXT_PUBLIC_HEALTH_API_URL || "http://127.0.0.1:8006"}/api/v1/status/image/${item.id}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-[10px] text-cyan-400 hover:text-cyan-300 font-bold transition-colors"
-                            >
-                              画像を表示
-                            </a>
+                            <HealthImageLink
+                              logId={item.id}
+                              className="text-[10px] text-cyan-400 hover:text-cyan-300 font-bold transition-colors cursor-pointer"
+                            />
                           </div>
                         )}
                       </div>
@@ -439,11 +436,10 @@ export default function HealthPage() {
                 ) : (
                   history.filter(item => item.has_image).map((item) => (
                     <div key={item.id} className="relative aspect-square bg-[var(--hud-input)] border border-white/10 hud-chamfer-sm overflow-hidden group shadow">
-                      <img
-                        src={`${process.env.NEXT_PUBLIC_HEALTH_API_URL || "http://127.0.0.1:8006"}/api/v1/status/image/${item.id}`}
+                      <HealthImage
+                        logId={item.id}
                         alt={`Food ${item.date}`}
                         className="object-cover w-full h-full group-hover:scale-110 transition-transform duration-300"
-                        loading="lazy"
                       />
                       <div className="absolute inset-0 bg-black/65 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-end p-2.5 text-[9px]">
                         <p className="font-bold text-[#f1f5f9]">{item.date}</p>

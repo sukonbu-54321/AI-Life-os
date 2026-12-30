@@ -139,18 +139,9 @@ def migrate_database():
                             conn.commit()
                             print(f"{table}.user_id カラムを {col_type} から INTEGER へ自動変換しました。")
             except Exception as table_err:
-                print(f"テーブル {table} のマイグレーション中に競合を検知したため、旧テーブルを削除して新スキーマで再作成します: {table_err}")
-                try:
-                    with engine.connect() as conn:
-                        if is_postgres:
-                            conn.execute(text(f"DROP TABLE IF EXISTS {table} CASCADE"))
-                        else:
-                            conn.execute(text(f"DROP TABLE IF EXISTS {table}"))
-                        conn.commit()
-                    SQLModel.metadata.create_all(engine)
-                    print(f"テーブル {table} を新スキーマで再作成しました。")
-                except Exception as drop_err:
-                    print(f"テーブル {table} の再作成エラー: {drop_err}")
+                # 一時的な接続エラー等でもここに到達するため、既存データを消す操作は絶対に行わない。
+                # 未コミットの変更は接続クローズ時に破棄され、次回起動時に再試行される。
+                print(f"テーブル {table} のスキーマ移行に失敗しました（既存データは保持）: {table_err}")
     except Exception as e:
         print(f"スキーマ移行警告: {e}")
 

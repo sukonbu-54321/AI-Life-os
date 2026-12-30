@@ -57,6 +57,11 @@ jobs:
         run: |
           python -m pytest -v
 
+      - name: Run Spoke Health Unit Tests (Pytest)
+        working-directory: spoke-health
+        run: |
+          python -m pytest -v
+
   # ============================================================================
   # 2. Frontend CI (Next.js / TypeScript / Vitest)
   # ============================================================================
