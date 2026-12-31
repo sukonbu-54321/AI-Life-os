@@ -7,6 +7,7 @@ import VisionInputComponent from '../components/VisionInput';
 import CoreHUD from '../components/CoreHUD';
 import CoreSlider from '../components/CoreSlider';
 import { fetchSummary, SummaryData } from '../services/summary_get';
+import { getBaseDefense } from '../services/base_defense';
 import SelfUpdateInput from '@/components/SelfUpdateInput';
 import KakeiboInput from '@/components/KakeiboInput';
 import AIChat from '@/components/AIChat';
@@ -32,10 +33,7 @@ export default function Home() {
       setIsLoggedIn(!!token);
       setAuthChecked(true);
       if (!token) return;
-      const localBase = localStorage.getItem('my_life_os_base_defense');
-      if (localBase && !isNaN(Number(localBase))) {
-        savedBase = Number(localBase);
-      }
+      savedBase = getBaseDefense() ?? 0;
     }
     try {
       const result = await fetchSummary(period, savedBase);

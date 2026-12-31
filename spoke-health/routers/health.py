@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import FileResponse, Response
 from sqlmodel import Session, select
 from database import get_session
 from models import Health, HealthCreate, LifeStatusLog, LifeStatusLogCreate, SelfInvestment
@@ -9,6 +9,8 @@ from datetime import date, datetime
 import base64
 import uuid
 import os
+import re
+from urllib.parse import urlparse
 from typing import Optional, List
 from dependencies import get_current_user_id
 
@@ -186,13 +188,39 @@ async def upsert_life_status(data: LifeStatusLogCreate, session: Session = Depen
         print(f"LifeStatus Upsert Error: {e}")
         raise HTTPException(status_code=500, detail="ライフログの保存に失敗しました。")
 
+# 画像本体を返す（本人のみ）。保存値は任意の文字列になり得るため、リダイレクトや外部取得は行わない。
+IMAGE_HEADERS = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
+DATA_URL_PATTERN = re.compile(r"data:(image/(?:jpeg|png|webp|gif));base64,(.+)", re.DOTALL)
+UPLOADED_PATH_PATTERN = re.compile(r"/static/uploads/([0-9a-f]{32}\.(?:jpg|jpeg|png|webp|gif))", re.IGNORECASE)
+
 @router.get("/status/image/{log_id}")
-async def get_daily_image(log_id: int, session: Session = Depends(get_session)):
-    db_status = session.get(LifeStatusLog, log_id)
+async def get_daily_image(log_id: int, session: Session = Depends(get_session), user_id: int = Depends(get_current_user_id)):
+    not_found = HTTPException(status_code=404, detail="Image not found")
+    db_status = session.exec(
+        select(LifeStatusLog).where(LifeStatusLog.id == log_id, LifeStatusLog.user_id == user_id)
+    ).first()
     if not db_status or not db_status.daily_image:
-        raise HTTPException(status_code=404, detail="Image not found")
-        
-    return RedirectResponse(url=db_status.daily_image)
+        raise not_found
+
+    # 健康ページから保存された Base64 画像
+    data_url = DATA_URL_PATTERN.fullmatch(db_status.daily_image)
+    if data_url:
+        try:
+            content = base64.b64decode(data_url.group(2), validate=True)
+        except ValueError:
+            raise not_found
+        return Response(content=content, media_type=data_url.group(1), headers=IMAGE_HEADERS)
+
+    # upload-image で保存されたファイル（ホスト部は信用せず、ファイル名だけを使う）
+    try:
+        uploaded = UPLOADED_PATH_PATTERN.fullmatch(urlparse(db_status.daily_image).path)
+    except ValueError:
+        raise not_found
+    if uploaded:
+        filepath = os.path.join(UPLOAD_DIR, uploaded.group(1))
+        if os.path.isfile(filepath):
+            return FileResponse(filepath, headers=IMAGE_HEADERS)
+    raise not_found
 
 @router.get("/status/history")
 async def get_status_history(limit: int = 50, session: Session = Depends(get_session),user_id: int = Depends(get_current_user_id)):

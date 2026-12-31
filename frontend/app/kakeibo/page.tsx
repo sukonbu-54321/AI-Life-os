@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { kakeiboService } from '../../services/kakeibo_service';
+import { getBaseDefense, saveBaseDefense } from '../../services/base_defense';
 import SpokeNav, { useLifeOsTheme } from '@/components/SpokeNav';
 
 export default function KakeiboPage() {
@@ -46,13 +47,11 @@ export default function KakeiboPage() {
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
-      const setupDone = localStorage.getItem('my_life_os_setup_done');
-      const savedBase = localStorage.getItem('my_life_os_base_defense');
-      if (savedBase) {
-        setBaseDefense(Number(savedBase));
-        setInputDefenseFunds(savedBase);
-      }
-      if (setupDone !== 'true') {
+      const savedBase = getBaseDefense();
+      if (savedBase !== null) {
+        setBaseDefense(savedBase);
+        setInputDefenseFunds(String(savedBase));
+      } else {
         setShowSetupModal(true);
       }
     }
@@ -63,11 +62,8 @@ export default function KakeiboPage() {
     try {
       let savedBase = 0;
       if (typeof window !== 'undefined') {
-        const localBase = localStorage.getItem('my_life_os_base_defense');
-        if (localBase) {
-          savedBase = Number(localBase);
-          setBaseDefense(savedBase);
-        }
+        savedBase = getBaseDefense() ?? 0;
+        setBaseDefense(savedBase);
       }
       const sumRes = await kakeiboService.fetchSummary(savedBase);
       if (sumRes.success) setSummary(sumRes.data);
@@ -183,8 +179,7 @@ export default function KakeiboPage() {
         amount: income,
         month: currentMonthStr
       });
-      localStorage.setItem('my_life_os_base_defense', String(defense));
-      localStorage.setItem('my_life_os_setup_done', 'true');
+      saveBaseDefense(defense);
       setBaseDefense(defense);
       setShowSetupModal(false);
       setMsg({ type: 'success', text: '初期設定が完了しました！' });
@@ -210,7 +205,7 @@ export default function KakeiboPage() {
         amount: income,
         month: currentMonthStr
       });
-      localStorage.setItem('my_life_os_base_defense', String(defense));
+      saveBaseDefense(defense);
       setBaseDefense(defense);
       setShowEditSettingsModal(false);
       setMsg({ type: 'success', text: '設定を更新しました。' });

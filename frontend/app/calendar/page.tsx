@@ -4,6 +4,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { calendarService, CalendarEvent, Routine } from "@/services/calendar_post";
 import { postVisionData } from "@/services/vision_post";
+import { getBaseDefense } from '../../services/base_defense';
 import SpokeNav, { useLifeOsTheme } from "@/components/SpokeNav";
 import { binarySearchByDateKey, DateIndexedItem } from "@/utils/algorithms";
 
@@ -57,10 +58,7 @@ export default function CalendarPage() {
 
       let savedBase = 0;
       if (typeof window !== 'undefined') {
-        const localBase = localStorage.getItem('my_life_os_base_defense');
-        if (localBase) {
-          savedBase = Number(localBase);
-        }
+        savedBase = getBaseDefense() ?? 0;
       }
 
       const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || "http://127.0.0.1:8000";

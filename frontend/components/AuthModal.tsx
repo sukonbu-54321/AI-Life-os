@@ -3,6 +3,7 @@
 
 import { useState, useEffect } from 'react';
 import { pendingSyncService } from '../services/pending_sync_service';
+import { clearBaseDefense } from '../services/base_defense';
 
 interface AuthModalProps {
   theme?: string;
@@ -58,8 +59,7 @@ export default function AuthModal({ theme = 'universal', onAuthChange, inline = 
       } catch (err) {
         console.warn('ゲスト未同期ログのクリアエラー:', err);
       }
-      localStorage.removeItem('my_life_os_base_defense');
-      localStorage.removeItem('my_life_os_setup_done');
+      clearBaseDefense();
       localStorage.removeItem('my_life_os_image_uploaded_date');
     }
 

@@ -5,7 +5,7 @@ from models import (
     KakeiboTransaction, KakeiboTransactionCreate, KakeiboFixedCost, KakeiboFixedCostCreate, 
     KakeiboBudget, KakeiboBudgetCreate, FiveAssetsLog, FiveAssetsLogCreate
 )
-from datetime import datetime, date
+from datetime import datetime, date, time
 import calendar
 from dependencies import get_current_user_id
 
@@ -48,29 +48,43 @@ async def get_kakeibo_summary(
                 KakeiboTransaction.recorded_at < end_of_month,
             )
         ).all()
-        txs_by_note: dict[str, list[KakeiboTransaction]] = {}
+        # 自動計上分だけを固定費設定と突き合わせる。手入力の取引はメモが同じでも削除しない。
+        # 自動計上は recorded_at が必ず 0時ちょうど、手入力は現在時刻になるため、これで判別する。
+        auto_txs: dict[str, list[KakeiboTransaction]] = {}
+        manual_fixed_txs: dict[str, list[KakeiboTransaction]] = {}
         for tx in month_txs:
-            if tx.note is not None:
-                txs_by_note.setdefault(tx.note, []).append(tx)
+            if tx.note is None or not tx.is_fixed_cost:
+                continue
+            group = auto_txs if tx.recorded_at.time() == time.min else manual_fixed_txs
+            group.setdefault(tx.note, []).append(tx)
 
         for fc in active_fixed_costs:
-            existing_txs = txs_by_note.get(fc.note, [])
+            # 同額の固定費が計上済み（手入力を優先）なら、二重に計上しない
+            matched = False
+            for group in (manual_fixed_txs, auto_txs):
+                candidates = group.get(fc.note, [])
+                hit = next((tx for tx in candidates if tx.amount == fc.amount), None)
+                if hit:
+                    candidates.remove(hit)
+                    matched = True
+                    break
+            if matched:
+                continue
 
-            # 同じ項目名なら既存のものをなくし、登録したもののみ残す
-            if len(existing_txs) != 1 or existing_txs[0].amount != fc.amount or not existing_txs[0].is_fixed_cost:
-                for tx in existing_txs:
-                    session.delete(tx)
+            recorded_date = datetime(now.year, now.month, min(fc.day_of_month, calendar.monthrange(now.year, now.month)[1]))
+            session.add(KakeiboTransaction(
+                user_id=user_id,
+                amount=fc.amount,
+                category=fc.category,
+                note=fc.note,
+                is_fixed_cost=True,
+                recorded_at=recorded_date,
+            ))
 
-                recorded_date = datetime(now.year, now.month, min(fc.day_of_month, calendar.monthrange(now.year, now.month)[1]))
-                new_tx = KakeiboTransaction(
-                    user_id=user_id,
-                    amount=fc.amount,
-                    category=fc.category,
-                    note=fc.note,
-                    is_fixed_cost=True,
-                    recorded_at=recorded_date,
-                )
-                session.add(new_tx)
+        # 同時アクセスで重複した分や旧金額の自動計上だけを片付ける
+        for note in {fc.note for fc in active_fixed_costs}:
+            for tx in auto_txs.get(note, []):
+                session.delete(tx)
 
         tx_stmt = select(func.sum(KakeiboTransaction.amount)).where(
             KakeiboTransaction.user_id == user_id,

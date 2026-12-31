@@ -3,12 +3,15 @@ import { postVisionData } from './vision_post';
 import { postStudyPDCAData } from './SelfUpdate_post';
 import { thoughtService } from './thought_service';
 import { kakeiboService } from './kakeibo_service';
+import { getCurrentUserId } from './current_user';
 
 export interface PendingLog {
   id: string;
   type: 'health' | 'vision' | 'self_investment' | 'insight' | 'kakeibo' | 'finance';
   payload: unknown;
   timestamp: string;
+  // 記録したユーザーのID。未設定は所有者不明（この項目の導入前のログ、または未ログイン時の記録）
+  ownerId?: number;
 }
 
 const DB_NAME = 'MyLifeOS_OfflineDB';
@@ -42,7 +45,43 @@ function getDB(): Promise<IDBDatabase> {
 }
 
 export const pendingSyncService = {
+  // ログイン中のユーザーが記録したログだけを返す
   async getPendingLogs(): Promise<PendingLog[]> {
+    const userId = getCurrentUserId();
+    if (userId === undefined) return [];
+    return (await this.getAllLogs()).filter(log => log.ownerId === userId);
+  },
+
+  // 所有者不明のログ。別人の記録の可能性があるため自動同期せず、本人の確認を経て引き継ぐ
+  async getUnownedLogs(): Promise<PendingLog[]> {
+    return (await this.getAllLogs()).filter(log => log.ownerId === undefined);
+  },
+
+  async claimUnownedLogs(): Promise<void> {
+    const userId = getCurrentUserId();
+    if (userId === undefined) return;
+    await this.updateLogs(await this.getUnownedLogs(), (store, log) => store.put({ ...log, ownerId: userId }));
+  },
+
+  async discardUnownedLogs(): Promise<void> {
+    await this.updateLogs(await this.getUnownedLogs(), (store, log) => store.delete(log.id));
+  },
+
+  async updateLogs(logs: PendingLog[], apply: (store: IDBObjectStore, log: PendingLog) => void): Promise<void> {
+    if (logs.length === 0) return;
+    const db = await getDB();
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(STORE_NAME, 'readwrite');
+      const store = transaction.objectStore(STORE_NAME);
+      logs.forEach(log => apply(store, log));
+
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+    });
+    window.dispatchEvent(new Event('pending-logs-updated'));
+  },
+
+  async getAllLogs(): Promise<PendingLog[]> {
     if (!isBrowser()) return [];
     try {
       const db = await getDB();
@@ -62,6 +101,7 @@ export const pendingSyncService = {
 
   async addPendingLog(type: PendingLog['type'], payload: unknown): Promise<void> {
     if (!isBrowser()) return;
+    const ownerId = getCurrentUserId();
     try {
       const db = await getDB();
       const newLog: PendingLog = {
@@ -69,6 +109,7 @@ export const pendingSyncService = {
         type,
         payload,
         timestamp: new Date().toISOString(),
+        ...(ownerId !== undefined && { ownerId }),
       };
       
       await new Promise<void>((resolve, reject) => {
@@ -108,18 +149,9 @@ export const pendingSyncService = {
   async clearPendingLogs(): Promise<void> {
     if (!isBrowser()) return;
     try {
-      const db = await getDB();
-      await new Promise<void>((resolve, reject) => {
-        const transaction = db.transaction(STORE_NAME, 'readwrite');
-        const store = transaction.objectStore(STORE_NAME);
-        store.clear();
-        
-        transaction.oncomplete = () => resolve();
-        transaction.onerror = () => reject(transaction.error);
-      });
+      // 他ユーザーの未送信ログを巻き込まないよう、自分のログだけを消す
+      await this.updateLogs(await this.getPendingLogs(), (store, log) => store.delete(log.id));
 
-      window.dispatchEvent(new Event('pending-logs-updated'));
-      
       // リトライトラックのリセット
       retryCount = 0;
       if (retryTimeoutId) {
@@ -141,6 +173,11 @@ export const pendingSyncService = {
     let syncedCount = 0;
 
     for (const log of logs) {
+      // 同期の途中でログアウト・ユーザー切替があれば、残りは送らず本人の次回ログインまで残す
+      if (getCurrentUserId() !== log.ownerId) {
+        errors.push({ type: log.type, error: 'ログインユーザーが変わったため同期を中断しました' });
+        break;
+      }
       try {
         if (!navigator.onLine) {
           throw new Error('Network offline');
