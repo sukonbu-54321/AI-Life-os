@@ -1,6 +1,7 @@
 # backend/main.py
 from dotenv import load_dotenv
 load_dotenv()
+import hmac
 import os
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -43,6 +44,24 @@ except OSError:
     static_dir = "/tmp/static"
     os.makedirs(os.path.join(static_dir, "uploads"), exist_ok=True)
 app.mount("/static", StaticFiles(directory=static_dir), name="static")
+
+# 【セキュリティ(Security)】Lambda 上では CloudFront 経由のリクエストだけを受け付ける。
+# CloudFront がオリジンへ付与する共有ヘッダーを検証し、Function URL の直叩きを遮断する。
+# fail-closed: Lambda で秘密値が未設定なら、全リクエストを 403 で拒否する。
+ON_LAMBDA = bool(os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
+ORIGIN_VERIFY_HEADER = "x-origin-verify"
+ORIGIN_VERIFY_SECRET = os.getenv("ORIGIN_VERIFY_SECRET", "")
+
+@app.middleware("http")
+async def verify_cloudfront_origin(request: Request, call_next):
+    if ON_LAMBDA:
+        if not ORIGIN_VERIFY_SECRET:
+            print("ORIGIN_VERIFY_SECRET is not set on Lambda: rejecting all requests")
+            return JSONResponse(status_code=403, content={"success": False, "detail": "forbidden"})
+        provided = request.headers.get(ORIGIN_VERIFY_HEADER, "")
+        if not hmac.compare_digest(provided.encode(), ORIGIN_VERIFY_SECRET.encode()):
+            return JSONResponse(status_code=403, content={"success": False, "detail": "forbidden"})
+    return await call_next(request)
 
 # --- ★ここからCORS設定を追加 ---
 # 本番ドメインのハードコードを廃止し、環境変数 ALLOWED_ORIGINS（カンマ区切り）から動的に読み込む
