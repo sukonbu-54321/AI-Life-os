@@ -15,6 +15,7 @@ from models import (
     ThoughtMessage, ThoughtsLog, StudyPDCALog, FiveAssetsLog, LifeStatusLog,
 )
 from utils.auth_helper import hash_password, verify_password, needs_rehash, create_jwt_token
+from utils.rate_limit import client_ip, enforce_rate_limit
 from pydantic import BaseModel
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
@@ -79,7 +80,12 @@ class LoginRequest(BaseModel):
 
 
 @router.post("/register", status_code=status.HTTP_201_CREATED)
-async def register_user(data: UserCreate, session: Session = Depends(get_session)):
+async def register_user(data: UserCreate, request: Request, session: Session = Depends(get_session)):
+    enforce_rate_limit(session, [
+        (f"register:ip:{client_ip(request)}", 5, 3600),
+        ("register:all", 30, 3600),
+    ])
+
     # 既存の同一ユーザー名・メールアドレスがないか重複チェック
     stmt = select(User).where((User.username == data.username) | (User.email == data.email))
     existing_user = session.exec(stmt).first()
@@ -114,10 +120,20 @@ async def register_user(data: UserCreate, session: Session = Depends(get_session
 
 
 @router.post("/login")
-async def login_user(data: LoginRequest, session: Session = Depends(get_session)):
+async def login_user(data: LoginRequest, request: Request, session: Session = Depends(get_session)):
+    # IPを先に判定し、遮断済みの送信元がアカウント・全体の枠を消費しないようにする
+    enforce_rate_limit(session, [(f"login:ip:{client_ip(request)}", 20, 900)])
+
     # ユーザー名、またはメールアドレスのいずれかで検索
     stmt = select(User).where((User.username == data.username_or_email) | (User.email == data.username_or_email))
     user = session.exec(stmt).first()
+
+    # ユーザー名とメールの使い分けで枠が増えないよう、実在ユーザーは user.id で数える
+    account = user.id if user else data.username_or_email.strip().lower()
+    enforce_rate_limit(session, [
+        (f"login:account:{account}", 30, 3600),
+        ("login:all", 300, 900),
+    ])
 
     if not user:
         raise HTTPException(
@@ -158,13 +174,18 @@ async def login_user(data: LoginRequest, session: Session = Depends(get_session)
 
 
 @router.post("/guest")
-async def guest_login(session: Session = Depends(get_session)):
+async def guest_login(request: Request, session: Session = Depends(get_session)):
     """ゲストログイン: セッションごとに独立した一時ゲストユーザーを発行（通常ユーザーと完全分離）"""
     if os.getenv("DISABLE_GUEST_LOGIN", "false").lower() == "true":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="現在ゲストログインは無効化されています。"
         )
+
+    enforce_rate_limit(session, [
+        (f"guest:ip:{client_ip(request)}", 10, 3600),
+        ("guest:all", 100, 3600),
+    ])
 
     # 期限切れの古いゲストデータを安全に自動クリーンアップ
     try:
