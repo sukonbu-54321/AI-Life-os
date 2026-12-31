@@ -215,3 +215,10 @@ class User(SQLModel, table=True):
     is_guest: bool = Field(default=False, index=True)
     created_at: datetime = Field(default_factory=datetime.now)
 
+
+# 認証エンドポイントの試行回数カウンタ（固定ウィンドウ）
+class RateLimit(SQLModel, table=True):
+    __tablename__ = "rate_limits"
+    key: str = Field(primary_key=True)
+    window_start: int = Field(index=True)
+    hits: int
