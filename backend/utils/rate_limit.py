@@ -24,7 +24,8 @@ _HIT = text("""
 def client_ip(request: Request) -> str:
     """CloudFront が付与する閲覧者アドレスを優先し、無ければ直接の接続元を使う。
 
-    Function URL を直接叩けばヘッダーは偽装できるため、IP 単位の枠だけに頼らないこと。
+    Lambda では main.py の x-origin-verify 検証により CloudFront 経由のリクエストしか届かないため、
+    cloudfront-viewer-address は信頼できる。検証を外す変更をする場合は、この前提が崩れることに注意。
     """
     viewer = request.headers.get("cloudfront-viewer-address")
     if viewer:
